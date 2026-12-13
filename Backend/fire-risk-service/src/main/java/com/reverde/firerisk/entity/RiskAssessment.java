@@ -9,8 +9,9 @@ public class RiskAssessment {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "forest_zone", nullable = false, length = 120)
-    private String forestZone;
+    // Nullable only for legacy rows awaiting an ID mapping.
+    @Column(name = "forest_zone_id")
+    private Long forestZoneId;
 
     @Column(name = "risk_score", nullable = false)
     private Integer riskScore;
@@ -29,8 +30,8 @@ public class RiskAssessment {
     public RiskAssessment() {}
 
     public Long getId() { return id; }
-    public String getForestZone() { return forestZone; }
-    public void setForestZone(String forestZone) { this.forestZone = forestZone; }
+    public Long getForestZoneId() { return forestZoneId; }
+    public void setForestZoneId(Long forestZoneId) { this.forestZoneId = forestZoneId; }
     public Integer getRiskScore() { return riskScore; }
     public void setRiskScore(Integer riskScore) { this.riskScore = riskScore; }
     public RiskLevel getRiskLevel() { return riskLevel; }

@@ -1,3 +1,13 @@
 package com.reverde.firerisk;
-import org.springframework.boot.SpringApplication;import org.springframework.boot.autoconfigure.SpringBootApplication;
-@SpringBootApplication public class FireRiskApplication{public static void main(String[] a){SpringApplication.run(FireRiskApplication.class,a);}}
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+
+@SpringBootApplication
+@EnableFeignClients
+public class FireRiskApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(FireRiskApplication.class, args);
+    }
+}
