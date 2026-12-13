@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FireRiskApi, FireRiskError } from '../../../shared/fire-risk-api';
+import { ForestApi } from '../../../shared/forest-api';
+import { ForestZone } from '../../../shared/forest-model';
 import {
   RISK_LEVELS, RiskAssessment, RiskAssessmentRequest, RiskLevel, RiskThreshold, RiskThresholdRequest,
   WeatherRecord, WeatherRecordRequest
@@ -19,6 +21,7 @@ type FormTab = Exclude<Tab, 'dashboard'>;
 })
 export class FireRiskWorkspace implements OnInit {
   private readonly api = inject(FireRiskApi);
+  private readonly forest = inject(ForestApi);
   readonly riskLevels = RISK_LEVELS;
   readonly tabs: { id: Tab; label: string }[] = [
     { id: 'dashboard', label: 'Dashboard' }, { id: 'assessments', label: 'Risk assessments' },
@@ -30,6 +33,9 @@ export class FireRiskWorkspace implements OnInit {
   readonly saving = signal(false);
   readonly loadError = signal('');
   readonly formError = signal('');
+  readonly notice = signal('');
+  readonly zonesError = signal('');
+  readonly zones = signal<ForestZone[]>([]);
   readonly assessments = signal<RiskAssessment[]>([]);
   readonly weatherRecords = signal<WeatherRecord[]>([]);
   readonly thresholds = signal<RiskThreshold[]>([]);
@@ -74,17 +80,48 @@ export class FireRiskWorkspace implements OnInit {
     } finally {
       this.loading.set(false);
     }
+    await this.loadZones();
+  }
+
+  /** Forest zones come from Biodiversity; Fire Risk stores only their numeric id. */
+  private async loadZones() {
+    try {
+      this.zones.set(await this.forest.zones());
+      this.zonesError.set('');
+    } catch {
+      this.zones.set([]);
+      this.zonesError.set('Forest zones could not be loaded. Check that the Biodiversity service is running.');
+    }
+  }
+
+  zoneName(id: number | null) {
+    if (id === null) return '';
+    return this.zones().find(zone => zone.id === id)?.name ?? `Zone #${id}`;
+  }
+
+  /** Asks Analytics (through Fire Risk) for a score and saves the assessment (contract C17). */
+  async calculate(row: WeatherRecord) {
+    this.saving.set(true);
+    this.loadError.set('');
+    this.notice.set('');
+    try {
+      const result = await this.api.calculate(row.id);
+      this.notice.set(`Risk calculated for ${this.zoneName(row.forestZoneId)}: score ${result.assessment.riskScore} (${this.levelLabel(result.assessment.riskLevel)}), source ${result.source}.`);
+      await this.refresh();
+    } catch (error) {
+      this.loadError.set(this.message(error));
+    } finally { this.saving.set(false); }
   }
 
   newAssessment() { this.assessmentForm = this.emptyAssessment(); this.showForm('assessments'); }
   editAssessment(row: RiskAssessment) {
-    this.assessmentForm = { forestZone: row.forestZone, riskScore: row.riskScore, riskLevel: row.riskLevel,
+    this.assessmentForm = { forestZoneId: row.forestZoneId, riskScore: row.riskScore, riskLevel: row.riskLevel,
       assessedAt: this.toLocalDateTime(row.assessedAt), weatherRecordId: row.weatherRecordId };
     this.showForm('assessments', row.id);
   }
   newWeather() { this.weatherForm = this.emptyWeather(); this.showForm('weather'); }
   editWeather(row: WeatherRecord) {
-    this.weatherForm = { forestZone: row.forestZone, temperatureCelsius: row.temperatureCelsius,
+    this.weatherForm = { forestZoneId: row.forestZoneId, temperatureCelsius: row.temperatureCelsius,
       humidityPercent: row.humidityPercent, windSpeedKph: row.windSpeedKph, rainfallMm: row.rainfallMm,
       recordedAt: this.toLocalDateTime(row.recordedAt) };
     this.showForm('weather', row.id);
@@ -96,13 +133,13 @@ export class FireRiskWorkspace implements OnInit {
   }
 
   async saveAssessment() {
-    const body = { ...this.assessmentForm, assessedAt: this.toInstant(this.assessmentForm.assessedAt),
+    const body = { ...this.assessmentForm, forestZoneId: Number(this.assessmentForm.forestZoneId), assessedAt: this.toInstant(this.assessmentForm.assessedAt),
       weatherRecordId: this.assessmentForm.weatherRecordId ? Number(this.assessmentForm.weatherRecordId) : null };
     const id = this.editingId();
     await this.submit(id === null ? this.api.createAssessment(body) : this.api.updateAssessment(id, body), 'Risk assessment saved.');
   }
   async saveWeather() {
-    const body = { ...this.weatherForm, recordedAt: this.toInstant(this.weatherForm.recordedAt) };
+    const body = { ...this.weatherForm, forestZoneId: Number(this.weatherForm.forestZoneId), recordedAt: this.toInstant(this.weatherForm.recordedAt) };
     const id = this.editingId();
     await this.submit(id === null ? this.api.createWeatherRecord(body) : this.api.updateWeatherRecord(id, body), 'Weather record saved.');
   }
@@ -112,11 +149,11 @@ export class FireRiskWorkspace implements OnInit {
   }
 
   async deleteAssessment(row: RiskAssessment) {
-    if (!window.confirm(`Delete the ${this.levelLabel(row.riskLevel).toLowerCase()} assessment for ${row.forestZone}?`)) return;
+    if (!window.confirm(`Delete the ${this.levelLabel(row.riskLevel).toLowerCase()} assessment for ${this.zoneName(row.forestZoneId)}?`)) return;
     await this.mutate(this.api.deleteAssessment(row.id));
   }
   async deleteWeather(row: WeatherRecord) {
-    if (!window.confirm(`Delete the weather record for ${row.forestZone}?`)) return;
+    if (!window.confirm(`Delete the weather record for ${this.zoneName(row.forestZoneId)}?`)) return;
     await this.mutate(this.api.deleteWeatherRecord(row.id));
   }
   async deleteThreshold(row: RiskThreshold) {
@@ -149,10 +186,10 @@ export class FireRiskWorkspace implements OnInit {
   }
   closeForm() { this.formTab.set(null); this.editingId.set(null); this.formError.set(''); }
   private emptyAssessment(): RiskAssessmentRequest {
-    return { forestZone: '', riskScore: 0, riskLevel: 'LOW', assessedAt: this.nowLocal(), weatherRecordId: null };
+    return { forestZoneId: this.zones()[0]?.id ?? null, riskScore: 0, riskLevel: 'LOW', assessedAt: this.nowLocal(), weatherRecordId: null };
   }
   private emptyWeather(): WeatherRecordRequest {
-    return { forestZone: '', temperatureCelsius: 25, humidityPercent: 50, windSpeedKph: 0, rainfallMm: 0, recordedAt: this.nowLocal() };
+    return { forestZoneId: this.zones()[0]?.id ?? null, temperatureCelsius: 25, humidityPercent: 50, windSpeedKph: 0, rainfallMm: 0, recordedAt: this.nowLocal() };
   }
   private nowLocal() { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); }
   private toLocalDateTime(value: string) { const date = new Date(value); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); }

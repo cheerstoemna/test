@@ -4,7 +4,7 @@ import { Observable, firstValueFrom, timeout } from 'rxjs';
 import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
 import {
-  RiskAssessment, RiskAssessmentRequest, RiskThreshold, RiskThresholdRequest,
+  CalculatedRisk, RiskAssessment, RiskAssessmentRequest, RiskThreshold, RiskThresholdRequest,
   WeatherRecord, WeatherRecordRequest
 } from './fire-risk-model';
 
@@ -35,6 +35,7 @@ export class FireRiskApi {
 
   assessments() { return this.call(this.http.get<RiskAssessment[]>(this.url('/risk-assessments'))); }
   createAssessment(body: RiskAssessmentRequest) { return this.call(this.http.post<RiskAssessment>(this.url('/risk-assessments'), body)); }
+  calculate(weatherRecordId: number) { return this.call(this.http.post<CalculatedRisk>(this.url('/risk-assessments/calculate'), { weatherRecordId })); }
   updateAssessment(id: number, body: RiskAssessmentRequest) { return this.call(this.http.put<RiskAssessment>(this.url(`/risk-assessments/${id}`), body)); }
   deleteAssessment(id: number) { return this.call(this.http.delete<void>(this.url(`/risk-assessments/${id}`))); }
 
@@ -50,7 +51,8 @@ export class FireRiskApi {
 
   private statusMessage(status: number) {
     if (status === 0) return 'Gateway unreachable. Check its address and allowed client origin.';
-    if (status === 404) return 'The Fire Risk endpoint was not found.';
+    if (status === 400) return 'The request was rejected. Choose a forest zone and check every field.';
+    if (status === 404) return 'The Fire Risk endpoint or the selected record was not found.';
     if (status === 409) return 'A threshold already exists for this risk level.';
     if (status === 503) return 'No Fire Risk instance is available. Check that the service is registered in Eureka.';
     return `Fire Risk request failed (HTTP ${status}).`;

@@ -12,6 +12,10 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
             loggerLevel: basic
+          analytics-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
     loadbalancer:
       cache:
         enabled: false

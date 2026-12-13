@@ -70,3 +70,13 @@ Threshold request:
 ```
 
 Supported risk levels are `LOW`, `MODERATE`, `HIGH`, and `VERY_HIGH`. Threshold scores range from 0 to 100; there can be one threshold per level. Scores and levels are currently supplied by the client; automatic risk calculation is not implemented yet.
+
+## Inter-service contracts
+
+- **C15 (provider to Incident):** `GET /risk-assessments/latest?forestZoneId={id}` returns the most recent assessment.
+- **C16 (consumer of Biodiversity):** `GET /api/forest-zones/{id}` validates `forestZoneId` before saving weather records and assessments.
+- **C17 (consumer of Analytics):** `POST /risk-assessments/calculate` with `{"weatherRecordId": 1}` asks Analytics for a score, saves a
+  `RiskAssessment` and returns it with `source` (`ANALYTICS`, or `RULES` when Analytics is unavailable and the local rules are used).
+  The level comes from the `RiskThreshold` rows, with default cut-offs (30/55/75) if none matches.
+
+End-to-end check through the gateway: `Backend/scripts/Test-FireRisk.ps1`.
