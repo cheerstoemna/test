@@ -87,6 +87,11 @@ public class FireIncidentService {
         FireIncident incident = getIncidentById(id);
 
         if (!request.forestZoneId().equals(incident.getForestZoneId())) {
+            // Recovery projects are created from VERIFIED incidents and keep their zone; changing it later breaks them.
+            if (incident.getStatus() != IncidentStatus.REPORTED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The forest zone is locked once an incident is " + incident.getStatus() + ".");
+            }
             forestZones.requireZone(request.forestZoneId());
         }
         incident.setForestZoneId(request.forestZoneId());

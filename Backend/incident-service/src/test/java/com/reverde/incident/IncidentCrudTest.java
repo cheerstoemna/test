@@ -38,7 +38,7 @@ class IncidentCrudTest {
         String saved = mvc.perform(post("/damage-assessments").contentType(MediaType.APPLICATION_JSON).content(assessment))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long assessmentId = json.readTree(saved).get("id").asLong();
-        mvc.perform(get("/fire-incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(assessmentId));
+        mvc.perform(get("/api/incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(assessmentId));
         mvc.perform(put("/fire-incidents/" + id).contentType(MediaType.APPLICATION_JSON).content(incident.replace("\"forestZoneId\":1", "\"forestZoneId\":2")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.forestZoneId").value(2));
         mvc.perform(put("/damage-assessments/" + assessmentId).contentType(MediaType.APPLICATION_JSON).content(assessment.replace("2.5", "3.5")))

@@ -94,13 +94,4 @@ public class FireIncidentController {
                 id, request.status()
         );
     }
-
-    // GET DAMAGE ASSESSMENTS BY INCIDENT ID
-    @GetMapping("/{id}/damage-assessments")
-    @Operation(summary = "Retrieve damage assessments for a fire incident")
-    public List<DamageAssessment> getIncidentAssessments(
-            @PathVariable Long id) {
-
-        return damageAssessmentService.getAssessmentsByIncidentId(id);
-    }
 }

@@ -122,7 +122,8 @@ class IncidentCommunicationTest {
         upstreamStatus.set(503);
         mvc.perform(get("/api/incidents/" + id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id)).andExpect(jsonPath("$.status").value("REPORTED"))
-            .andExpect(jsonPath("$.forestZoneId").value(7)).andExpect(jsonPath("$.latitude").doesNotExist());
+            .andExpect(jsonPath("$.forestZoneId").value(7)).andExpect(jsonPath("$.latitude").value(36))
+            .andExpect(jsonPath("$.longitude").value(9)).andExpect(jsonPath("$.fireDate").value("2026-01-01"));
         mvc.perform(get("/api/incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(content().json("[]"));
         mvc.perform(put("/fire-incidents/" + id).contentType(MediaType.APPLICATION_JSON).content(request(7)))
             .andExpect(status().isOk());
@@ -152,6 +153,28 @@ class IncidentCommunicationTest {
         mvc.perform(put("/fire-incidents/" + incident.getId()).contentType(MediaType.APPLICATION_JSON).content(request(8)))
             .andExpect(status().isNotFound());
         assertThat(incident.getForestZoneId()).isEqualTo(7L);
+    }
+
+    @Test void zoneIsLockedOnceIncidentIsVerifiedOrClosed() throws Exception {
+        for (IncidentStatus locked : new IncidentStatus[]{IncidentStatus.VERIFIED, IncidentStatus.CLOSED}) {
+            FireIncident incident = new FireIncident(7L, LocalDate.of(2026, 1, 1), 36.0, 9.0);
+            incident.setStatus(locked);
+            incidents.saveAndFlush(incident);
+            mvc.perform(put("/fire-incidents/" + incident.getId()).contentType(MediaType.APPLICATION_JSON).content(request(8)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").isNotEmpty());
+            assertThat(incidents.findById(incident.getId()).orElseThrow().getForestZoneId()).isEqualTo(7L);
+            // Other fields can still be corrected while the zone stays the same.
+            mvc.perform(put("/fire-incidents/" + incident.getId()).contentType(MediaType.APPLICATION_JSON).content(request(7)))
+                .andExpect(status().isOk());
+        }
+        assertThat(calls.get()).isZero();
+    }
+
+    @Test void reportedIncidentCanStillChangeZone() throws Exception {
+        FireIncident incident = incidents.saveAndFlush(new FireIncident(7L, LocalDate.of(2026, 1, 1), 36.0, 9.0));
+        upstreamBody.set("{\"id\":8,\"name\":\"Other zone\"}");
+        mvc.perform(put("/fire-incidents/" + incident.getId()).contentType(MediaType.APPLICATION_JSON).content(request(8)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.forestZoneId").value(8));
     }
 
     @Test void summaryFiltersSelectOnlyRequestedZoneAndStatus() throws Exception {

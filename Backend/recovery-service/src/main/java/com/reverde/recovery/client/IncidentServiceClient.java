@@ -23,7 +23,7 @@ public class IncidentServiceClient {
     public IncidentResponse getIncident(long incidentId) {
         try {
             IncidentResponse response = client.get()
-                .uri("/fire-incidents/{id}", incidentId)
+                .uri("/api/incidents/{id}", incidentId)
                 .retrieve()
                 .body(IncidentResponse.class);
             if (response == null) {
@@ -43,7 +43,7 @@ public class IncidentServiceClient {
     public List<DamageAssessmentResponse> getDamageAssessments(long incidentId) {
         try {
             List<DamageAssessmentResponse> result = client.get()
-                .uri("/fire-incidents/{id}/damage-assessments", incidentId)
+                .uri("/api/incidents/{id}/damage-assessments", incidentId)
                 .retrieve()
                 .body(new org.springframework.core.ParameterizedTypeReference<>() { });
             return result == null ? List.of() : result;
