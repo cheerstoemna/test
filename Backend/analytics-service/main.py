@@ -12,7 +12,7 @@ from datetime import date
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from incident_tools import Report, distance_km, fingerprint, fingerprint_distance, group_reports
+from incident_tools import Report, camera_metadata, distance_km, fingerprint, fingerprint_distance, group_reports
 
 SAME_PHOTO_MAX_DISTANCE = 10
 
@@ -101,6 +101,18 @@ def health() -> Health:
     return Health(status="UP")
 
 
+class CameraData(BaseModel):
+    """What the camera wrote inside the file (EXIF). Hints only: it can be missing, removed or faked."""
+    takenAt: str | None = Field(None, description="When the camera says the photo was taken (camera clock, "
+                                                  "local time unless an offset is given)", examples=["2026-12-13T14:20:05"])
+    cameraMake: str | None = Field(None, examples=["samsung"])
+    cameraModel: str | None = Field(None, examples=["SM-A546B"])
+    software: str | None = Field(None, description="Editing software, if the file was edited", examples=["GIMP 2.10"])
+    latitude: float | None = None
+    longitude: float | None = None
+    hasCameraData: bool = Field(False, description="False is typical of internet images and screenshots")
+
+
 class FireImageAnalysis(BaseModel):
     label: str = Field(description="Predicted class: FIRE or NO_FIRE (SMOKE if the model was trained with it)",
                        examples=["FIRE"])
@@ -112,6 +124,7 @@ class FireImageAnalysis(BaseModel):
     analyzedAt: datetime = Field(description="When the analysis ran, in UTC (not when the photo was taken)")
     fingerprint: str = Field(description="Perceptual hash of the photo (see /photos/fingerprint), so Incident can "
                                          "find near-duplicate photos without a second call", examples=["c3a1e0f07c3c1e0f"])
+    camera: CameraData = Field(description="Date, device and GPS written by the camera, for authenticity checks")
 
 
 class ModelInfo(BaseModel):
@@ -127,7 +140,7 @@ def max_upload_bytes() -> int:
 
 
 def read_upload(image: UploadFile):
-    """Read an uploaded photo: 413 if too large, 400 if unreadable or not JPEG/PNG/WEBP."""
+    """Read an uploaded photo and its camera data: 413 if too large, 400 if unreadable or not JPEG/PNG/WEBP."""
     limit = max_upload_bytes()
     content = image.file.read(limit + 1)
     if len(content) > limit:
@@ -137,9 +150,10 @@ def read_upload(image: UploadFile):
     try:
         with Image.open(io.BytesIO(content)) as probe:
             image_format = probe.format
+            camera = camera_metadata(probe)
         if image_format not in ACCEPTED_FORMATS:
             raise HTTPException(400, f"Unsupported image format {image_format}; send JPEG, PNG or WEBP.")
-        return load_image(io.BytesIO(content))
+        return load_image(io.BytesIO(content)), CameraData(**camera)
     except HTTPException:
         raise
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
@@ -157,11 +171,11 @@ def predict_fire_image(request: Request, image: UploadFile = File(...)) -> FireI
     classifier = request.app.state.classifier
     if classifier is None:
         raise HTTPException(503, "The fire model is not loaded. Train it with training/train.py, then restart.")
-    picture = read_upload(image)
+    picture, camera = read_upload(image)
     result = classifier.predict(picture)
     return FireImageAnalysis(label=result.label, confidence=result.confidence, probabilities=result.probabilities,
                              modelVersion=classifier.model_version, analyzedAt=datetime.now(timezone.utc),
-                             fingerprint=fingerprint(picture))
+                             fingerprint=fingerprint(picture), camera=camera)
 
 
 @app.get("/model-info", response_model=ModelInfo, tags=["Fire photo analysis"],
@@ -179,6 +193,7 @@ def model_info(request: Request) -> ModelInfo:
 class PhotoFingerprint(BaseModel):
     fingerprint: str = Field(description="64-bit perceptual hash, 16 hex characters", examples=["c3a1e0f07c3c1e0f"])
     algorithm: str = Field(examples=["phash-64"])
+    camera: CameraData = Field(description="Date, device and GPS written by the camera")
 
 
 class FingerprintPair(BaseModel):
@@ -198,7 +213,8 @@ class FingerprintComparison(BaseModel):
                       "photo, including damage photos without flames, and needs no trained model. "
                       "Errors: 400 unreadable image, 413 too large.")
 def photo_fingerprint(image: UploadFile = File(...)) -> PhotoFingerprint:
-    return PhotoFingerprint(fingerprint=fingerprint(read_upload(image)), algorithm="phash-64")
+    picture, camera = read_upload(image)
+    return PhotoFingerprint(fingerprint=fingerprint(picture), algorithm="phash-64", camera=camera)
 
 
 @app.post("/photos/compare", response_model=FingerprintComparison, tags=["Incident photo checks"],

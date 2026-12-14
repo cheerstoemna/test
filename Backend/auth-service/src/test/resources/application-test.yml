@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:auth_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+eureka:
+  client:
+    enabled: false
+reverde:
+  auth:
+    jwt-secret: test-secret-for-unit-tests-only-0123456789abcdef
+    admin-email: admin@test.tn
+    admin-password: admin-test-password

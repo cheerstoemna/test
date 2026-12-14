@@ -4,6 +4,8 @@ export interface IncidentForestZone {
 }
 export interface FireIncident {
   id: number; forestZoneId: number; fireDate: string; latitude: number; longitude: number; status: IncidentStatus;
+  /** auth-service user id and name of who reported it; null for reports made before login existed. */
+  reportedBy?: number | null; reporterName?: string | null;
 }
 export interface DamageAssessment {
   id: number; incidentId: number; burnedAreaHa: number; severity: string; notes: string | null;
@@ -27,12 +29,14 @@ export function filterIncidents(items: FireIncident[], filter: IncidentFilter): 
     (!filter.to || item.fireDate <= filter.to))
     .sort((a, b) => (filter.sort === 'newest' ? -1 : 1) * (a.fireDate.localeCompare(b.fireDate) || a.id - b.id));
 }
+/** ReVerde only covers Tunisian forests: incidents must be inside Tunisia's bounding box (same rule as incident-service). */
+export const TUNISIA = { minLatitude: 30.2, maxLatitude: 37.6, minLongitude: 7.5, maxLongitude: 11.6 } as const;
 export function incidentValidation(value: IncidentDraft, today = localToday()): string {
   if (!Number.isSafeInteger(value.forestZoneId) || (value.forestZoneId ?? 0) <= 0) return 'Choose a forest zone.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.fireDate) || !Number.isFinite(Date.parse(value.fireDate)) ||
     new Date(value.fireDate).toISOString().slice(0, 10) !== value.fireDate || value.fireDate > today) return 'Choose a valid fire date, today or earlier.';
-  if (value.latitude === null || !Number.isFinite(value.latitude) || value.latitude < -90 || value.latitude > 90) return 'Latitude must be between −90 and 90.';
-  if (value.longitude === null || !Number.isFinite(value.longitude) || value.longitude < -180 || value.longitude > 180) return 'Longitude must be between −180 and 180.';
+  if (value.latitude === null || !Number.isFinite(value.latitude) || value.latitude < TUNISIA.minLatitude || value.latitude > TUNISIA.maxLatitude) return 'The location must be in Tunisia: latitude between 30.2 and 37.6.';
+  if (value.longitude === null || !Number.isFinite(value.longitude) || value.longitude < TUNISIA.minLongitude || value.longitude > TUNISIA.maxLongitude) return 'The location must be in Tunisia: longitude between 7.5 and 11.6.';
   return '';
 }
 export function assessmentValidation(value: AssessmentDraft): string {
@@ -53,4 +57,71 @@ export function incidentProblem(status: number, value: unknown): string {
   if (status === 404) return 'This record no longer exists. Refresh to see the latest data.';
   if (status === 400) return 'Check the form values and try again.';
   return 'The request failed. Please try again.';
+}
+
+// ---------------------------------------------------------------- photos checked by analytics-service
+
+export type IncidentEventType = 'REPORTED' | 'EDITED' | 'VERIFIED' | 'CLOSED' | 'PHOTO_ADDED' | 'PHOTO_REANALYZED'
+  | 'ASSESSMENT_ADDED' | 'ASSESSMENT_EDITED' | 'ASSESSMENT_DELETED';
+/** One line of an incident's history (GET /fire-incidents/{id}/history). actorRole SERVICE = another microservice. */
+export interface IncidentEvent {
+  id: number; incidentId: number; type: IncidentEventType; occurredAt: string;
+  actorId: number | null; actorName: string | null; actorRole: string; details: string | null;
+}
+export const EVENT_LABELS: Record<IncidentEventType, string> = {
+  REPORTED: 'Fire reported', EDITED: 'Report edited', VERIFIED: 'Verified by an officer', CLOSED: 'Incident closed',
+  PHOTO_ADDED: 'Photo added', PHOTO_REANALYZED: 'Photo analysed again',
+  ASSESSMENT_ADDED: 'Damage assessment added', ASSESSMENT_EDITED: 'Damage assessment edited', ASSESSMENT_DELETED: 'Damage assessment removed',
+};
+export type PhotoAnalysisStatus = 'PENDING' | 'DONE' | 'FAILED';
+export type PhotoReview = 'FIRE_LIKELY' | 'NEEDS_REVIEW' | 'PENDING' | 'FAILED';
+/** LIVE_CAMERA: captured by the in-page webcam. FILE: a phone camera picture or a picked file. */
+export type PhotoSource = 'LIVE_CAMERA' | 'FILE';
+export interface PhotoWarning { code: string; message: string; }
+export interface IncidentPhoto {
+  id: number; incidentId: number; originalName: string | null; contentType: string; sizeBytes: number;
+  uploadedAt: string; capturedAt: string | null; captureLatitude: number | null; captureLongitude: number | null;
+  source: PhotoSource;
+  analysis: { status: PhotoAnalysisStatus; label: string | null; confidence: number | null; modelVersion: string | null;
+    analyzedAt: string | null; review: PhotoReview; error: string | null; };
+  camera: { takenAt: string | null; make: string | null; model: string | null; latitude: number | null;
+    longitude: number | null; hasCameraData: boolean; } | null;
+  possibleDuplicates: { photoId: number; incidentId: number; match: 'SAME_FILE' | 'SAME_PICTURE'; distance: number; }[];
+  warnings: PhotoWarning[];
+}
+export interface PhotoCapture { capturedAt: string; latitude: number | null; longitude: number | null; source: PhotoSource; }
+export interface SameFire { incidentId: number; possibleSameFire: FireIncident[]; maxSpreadKm: number; reportsCompared: number; maxDistanceKm: number; }
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+
+/** When the photo was taken: the file's own time from the camera, never later than now (phone clocks drift). */
+export function captureTime(lastModified: number, now = Date.now()): string {
+  const time = Number.isFinite(lastModified) && lastModified > 0 ? Math.min(lastModified, now) : now;
+  return new Date(time).toISOString();
+}
+export function photoValidation(file: { type: string; size: number } | null): string {
+  if (!file) return 'Take a photo first.';
+  if (file.type && !PHOTO_TYPES.includes(file.type)) return 'Only JPEG, PNG or WEBP photos are accepted.';
+  if (file.size <= 0) return 'The photo is empty. Take it again.';
+  if (file.size > MAX_PHOTO_BYTES) return 'The photo is larger than 10 MB.';
+  return '';
+}
+/** Short text for the officer; the model judges the picture only, never whether the incident is real. */
+export function photoVerdict(photo: Pick<IncidentPhoto, 'analysis'>): { text: string; tone: 'good' | 'warn' | 'neutral' } {
+  const a = photo.analysis;
+  if (a.status === 'PENDING') return { text: 'Analysis pending', tone: 'neutral' };
+  if (a.status === 'FAILED') return { text: 'Could not be analysed', tone: 'warn' };
+  const percent = a.confidence === null ? '' : ` · ${Math.round(a.confidence * 100)}%`;
+  const label = a.label === 'NO_FIRE' ? 'No fire seen' : a.label === 'SMOKE' ? 'Smoke seen' : 'Fire seen';
+  return { text: label + percent, tone: a.review === 'FIRE_LIKELY' ? 'good' : 'warn' };
+}
+/** A clear message for each reason the browser can refuse the webcam. */
+export function webcamProblem(errorName: string): string {
+  switch (errorName) {
+    case 'NotAllowedError': case 'SecurityError': return 'Camera access was refused. Allow the camera with the icon in the browser\'s address bar, then try again.';
+    case 'NotFoundError': case 'OverconstrainedError': return 'No camera was found on this computer.';
+    case 'NotReadableError': case 'AbortError': return 'The camera is used by another app. Close it, then try again.';
+    case 'NoMediaDevices': return 'The camera only works when the site is opened on localhost or https.';
+    default: return 'The camera could not be started. Try again.';
+  }
 }

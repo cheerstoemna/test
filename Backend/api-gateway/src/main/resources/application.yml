@@ -82,6 +82,24 @@ spring:
             - Path=/analytics/**
           filters:
             - StripPrefix=1
+        - id: auth-service
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/auth/**
+          filters:
+            - StripPrefix=1
+
+# Login (see AuthenticationFilter). Only the paths below need a token; every other route works as before.
+reverde:
+  auth:
+    # Same secret as auth-service. Development value only: set JWT_SECRET (at least 32 characters) elsewhere.
+    jwt-secret: ${JWT_SECRET:yl0ebv0lWQuNT_Fc2vwL3cSv1h5DE19LGs740PkGvwTkfztP3Uoqb4pHfltO0-hg}
+    protected-paths:
+      - /incidents/**
+    public-paths:
+      - /incidents/hello
+      - /incidents/v3/api-docs
+      - /incidents/v3/api-docs/**
 
 eureka:
   client:
@@ -120,3 +138,5 @@ springdoc:
         url: /resources/v3/api-docs
       - name: "Analytics"
         url: /analytics/openapi.json
+      - name: "Accounts & Login"
+        url: /auth/v3/api-docs

@@ -73,6 +73,66 @@ def group_reports(reports: list[Report], max_distance_km: float, max_hours: floa
     return sorted(ordered, key=lambda members: (-len(members), members[0].id))
 
 
+# ---------------------------------------------------------------- camera metadata (EXIF)
+
+_EXIF_IFD, _GPS_IFD = 0x8769, 0x8825
+_MAKE, _MODEL, _SOFTWARE, _DATETIME = 271, 272, 305, 306
+_DATETIME_ORIGINAL, _OFFSET_TIME_ORIGINAL = 36867, 36881
+
+
+def _clean_text(value) -> str | None:
+    if value is None:
+        return None
+    text = (value.decode("utf-8", "ignore") if isinstance(value, bytes) else str(value)).replace("\x00", "").strip()
+    return text[:100] or None
+
+
+def _gps_degrees(values, reference) -> float | None:
+    try:
+        degrees, minutes, seconds = (float(v) for v in values)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    result = degrees + minutes / 60 + seconds / 3600
+    return round(-result if str(reference).upper().startswith(("S", "W")) else result, 6)
+
+
+def camera_metadata(image: Image.Image) -> dict:
+    """Read what the camera wrote inside the file: when it was taken, which device, where.
+
+    Phone photos usually carry a date and a camera model; images saved from the internet, screenshots and
+    edited pictures often carry nothing or an old date. These are hints for the officer, not proof: the data
+    can be removed or faked, and some apps strip it.
+    """
+    result = {"takenAt": None, "cameraMake": None, "cameraModel": None, "software": None,
+              "latitude": None, "longitude": None, "hasCameraData": False}
+    try:
+        exif = image.getexif()
+    except Exception:
+        return result
+    if not exif:
+        return result
+    details = exif.get_ifd(_EXIF_IFD) if _EXIF_IFD in exif else {}
+    taken = _clean_text(details.get(_DATETIME_ORIGINAL) or exif.get(_DATETIME))
+    if taken:
+        try:
+            parsed = datetime.strptime(taken[:19], "%Y:%m:%d %H:%M:%S")
+            offset = _clean_text(details.get(_OFFSET_TIME_ORIGINAL))
+            result["takenAt"] = parsed.isoformat() + (offset if offset and len(offset) == 6 else "")
+        except ValueError:
+            pass
+    result["cameraMake"] = _clean_text(exif.get(_MAKE))
+    result["cameraModel"] = _clean_text(exif.get(_MODEL))
+    result["software"] = _clean_text(exif.get(_SOFTWARE))
+    if _GPS_IFD in exif:
+        gps = exif.get_ifd(_GPS_IFD)
+        if 2 in gps and 4 in gps:
+            latitude, longitude = _gps_degrees(gps[2], gps.get(1, "N")), _gps_degrees(gps[4], gps.get(3, "E"))
+            if latitude is not None and longitude is not None and -90 <= latitude <= 90 and -180 <= longitude <= 180:
+                result["latitude"], result["longitude"] = latitude, longitude
+    result["hasCameraData"] = bool(result["takenAt"] or result["cameraMake"] or result["cameraModel"])
+    return result
+
+
 # ---------------------------------------------------------------- photo fingerprints
 
 def _dct_matrix(size: int) -> np.ndarray:

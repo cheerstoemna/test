@@ -1,5 +1,6 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { authInterceptor } from '../../shared/auth-session';
 import { Component, computed, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -147,4 +148,4 @@ class App implements OnInit {
   }
 }
 
-bootstrapApplication(App, { providers: [provideHttpClient()] }).catch(console.error);
+bootstrapApplication(App, { providers: [provideHttpClient(withInterceptors([authInterceptor]))] }).catch(console.error);

@@ -125,3 +125,44 @@ def test_grouping_validates_input(client):
     bad_latitude = {"reports": [report(1, 95, 8.7, "2026-11-30")]}
     assert client.post("/incidents/group", json=bad_latitude).status_code == 422
     assert client.post("/incidents/group", json={"reports": [], "maxDistanceKm": 0}).status_code == 422
+
+
+# ---------------------------------------------------------------- camera metadata (EXIF)
+
+def phone_photo() -> bytes:
+    """A JPEG carrying the EXIF a phone camera writes: date taken, device, GPS."""
+    image = scene(7)
+    exif = Image.Exif()
+    exif[271], exif[272] = "samsung", "SM-A546B"
+    exif.get_ifd(0x8769)[36867] = "2026:12:13 14:20:05"
+    exif.get_ifd(0x8769)[36881] = "+01:00"
+    gps = exif.get_ifd(0x8825)
+    gps[1], gps[2], gps[3], gps[4] = "N", (36.0, 46.0, 40.0), "E", (8.0, 41.0, 24.0)
+    return encode(image, exif=exif.tobytes())
+
+
+def test_camera_data_is_read_from_a_phone_photo(client):
+    camera = client.post("/photos/fingerprint", files={"image": ("p.jpg", phone_photo(), "image/jpeg")}).json()["camera"]
+    assert camera["hasCameraData"] is True
+    assert camera["takenAt"] == "2026-12-13T14:20:05+01:00"
+    assert (camera["cameraMake"], camera["cameraModel"]) == ("samsung", "SM-A546B")
+    assert camera["latitude"] == pytest.approx(36.777778, abs=1e-5)
+    assert camera["longitude"] == pytest.approx(8.69, abs=1e-5)
+
+
+def test_internet_style_image_has_no_camera_data(client):
+    camera = client.post("/photos/fingerprint", files={"image": ("web.png", encode(scene(8), "PNG"), "image/png")}).json()["camera"]
+    assert camera == {"takenAt": None, "cameraMake": None, "cameraModel": None, "software": None,
+                      "latitude": None, "longitude": None, "hasCameraData": False}
+
+
+def test_southern_and_western_gps_are_negative():
+    image = scene(9)
+    exif = Image.Exif()
+    gps = exif.get_ifd(0x8825)
+    gps[1], gps[2], gps[3], gps[4] = "S", (33.0, 30.0, 0.0), "W", (70.0, 15.0, 0.0)
+    reopened = Image.open(io.BytesIO(encode(image, exif=exif.tobytes())))
+    from incident_tools import camera_metadata
+    data = camera_metadata(reopened)
+    assert (data["latitude"], data["longitude"]) == (-33.5, -70.25)
+    assert data["hasCameraData"] is False  # GPS alone is not proof of a camera

@@ -6,6 +6,10 @@ spring:
     import: "optional:file:${user.home}/.reverde/incident-db.properties"
   application:
     name: incident-service
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   cloud:
     openfeign:
       client:
@@ -57,3 +61,15 @@ info:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+reverde:
+  analytics:
+    # Python analytics-service, found through Eureka. Reads wait longer than Forest's 3s: the model needs time.
+    base-url: ${ANALYTICS_URL:http://analytics-service}
+    connect-timeout-ms: 2000
+    read-timeout-ms: 10000
+  incident:
+    photos:
+      # Photo files live on disk, not in the database.
+      dir: ${INCIDENT_PHOTOS_DIR:${user.home}/.reverde/incident-photos}
+      # Below this confidence (or a NO_FIRE label) the officer sees NEEDS_REVIEW.
+      review-threshold: 0.70

@@ -1,5 +1,6 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { authInterceptor } from '../../shared/auth-session';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -30,4 +31,4 @@ class App implements OnInit {
  hasWorkspace(module:ModuleInfo){return module.id in WORKSPACES;}
  openWorkspace(module:ModuleInfo){if(this.hasWorkspace(module))this.tab.set(WORKSPACES[module.id]);}
 }
-bootstrapApplication(App,{providers:[provideHttpClient(),provideIonicAngular()]}).catch(console.error);
+bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([authInterceptor])),provideIonicAngular()]}).catch(console.error);

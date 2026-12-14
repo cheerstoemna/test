@@ -78,6 +78,11 @@ The assessment incident_id foreign key stays within this database; forest_zone_i
 service reference, without a cross-database foreign key. Future structural changes require
 explicit SQL changes because no migration-history framework is enabled.
 
+`incident_events` is the history of each incident (`GET /fire-incidents/{id}/history`, oldest first): reported,
+edited (with what changed), verified, closed, photo added or analysed again, assessment added, edited or removed,
+with the user who did it (from the login) and the time. It is written in the same transaction as the change, and
+deleted with the incident. Incidents reported before it existed start with their first later change.
+
 ## MariaDB data transfer
 
 The old XAMPP database remains unchanged as a fallback. To transfer records once into an EMPTY

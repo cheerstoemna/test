@@ -14,6 +14,7 @@ $definitions=@(
  @('recovery-service',8084,'com.reverde.recovery.RecoveryApplication'),
  @('volunteer-service',8085,'com.reverde.volunteer.VolunteerApplication'),
  @('resource-service',8086,'com.reverde.resource.ResourceApplication'),
+ @('auth-service',8087,'com.reverde.auth.AuthApplication'),
  @('api-gateway',18080,'com.reverde.gateway.ApiGatewayApplication')
 )
 foreach($definition in $definitions + ,@('analytics-service',8090,'')){
@@ -27,11 +28,11 @@ if($InstallPython){
  if($LASTEXITCODE){throw 'Python installation failed.'}
 }
 if(!(Test-Path $python)){throw 'Initialize Python with -InstallPython.'}
-# All six business databases are separate databases on the project PostgreSQL server.
+# All seven databases are separate databases on the project PostgreSQL server.
 if(!$SkipDatabase){
  & (Join-Path $PSScriptRoot 'Initialize-Databases.ps1') *> (Join-Path $runtime 'databases.log')
  if(!$?){throw "Database setup failed. See $runtime/databases.log"}
- Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db'
+ Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db, auth_db'
 }
 # RabbitMQ carries the asynchronous events between services (also started with -SkipDatabase).
 # docker writes progress to stderr: Windows PowerShell 5.1 must not treat it as an error, so only the exit code is checked.

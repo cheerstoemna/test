@@ -33,7 +33,7 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from fire_model import FireCNN, eval_transform, label_for, load_image, save_checkpoint, train_transform  # noqa: E402
+from fire_model import ARCHITECTURES, build_model, eval_transform, label_for, load_image, save_checkpoint, train_transform  # noqa: E402
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
@@ -50,6 +50,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--version", default="fire-cnn-v1", help="model version returned by the API")
     parser.add_argument("--limit-per-class", type=int, default=0, help="use at most N images per class (0 = all)")
     parser.add_argument("--threads", type=int, default=0, help="CPU threads for PyTorch (0 = default)")
+    parser.add_argument("--architecture", choices=ARCHITECTURES, default="fire-cnn",
+                        help="fire-cnn: our CNN from scratch; resnet18: ImageNet-pretrained ResNet-18, fine-tuned")
+    parser.add_argument("--pretrained", default="models/pretrained/resnet18-imagenet1k-v1.pth",
+                        help="ImageNet weights for --architecture resnet18")
     return parser.parse_args(argv)
 
 
@@ -175,17 +179,20 @@ def main(argv: list[str] | None = None) -> dict:
     print(f"Split: train {len(train_set)}, validation {len(val_set)}, test {len(test_set)}")
 
     loaders = {
-        "train": DataLoader(ImageList(train_set, train_transform()), batch_size=args.batch_size, shuffle=True),
-        "val": DataLoader(ImageList(val_set, eval_transform()), batch_size=args.batch_size),
-        "test": DataLoader(ImageList(test_set, eval_transform()), batch_size=args.batch_size),
+        "train": DataLoader(ImageList(train_set, train_transform(args.architecture)), batch_size=args.batch_size, shuffle=True),
+        "val": DataLoader(ImageList(val_set, eval_transform(args.architecture)), batch_size=args.batch_size),
+        "test": DataLoader(ImageList(test_set, eval_transform(args.architecture)), batch_size=args.batch_size),
     }
 
     # Weight rare classes more, so an unbalanced dataset does not teach "always answer the big class".
     train_counts = Counter(t for _, t in train_set)
     weights = torch.tensor([len(train_set) / (len(classes) * train_counts[i]) for i in range(len(classes))])
     loss_fn = nn.CrossEntropyLoss(weight=weights)
-    model = FireCNN(len(classes))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    if args.architecture == "resnet18" and not Path(args.pretrained).is_file():
+        raise SystemExit(f"Pretrained weights not found: {args.pretrained}")
+    model = build_model(args.architecture, len(classes), args.pretrained if args.architecture == "resnet18" else None)
+    trainable = [p for p in model.parameters() if p.requires_grad]  # ResNet-18: only layer4 and the new layer
+    optimizer = torch.optim.AdamW(trainable, lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=2)
 
     best_loss, best_state, best_epoch, waited, history = float("inf"), None, 0, 0, []
@@ -214,12 +221,12 @@ def main(argv: list[str] | None = None) -> dict:
         "modelVersion": args.version, "trainedAt": trained_at, "classes": [label_for(c) for c in classes],
         "dataset": {"folder": str(Path(args.data)), "imagesPerClass": dict(counts), "skipped": dict(skipped),
                     "split": {"train": len(train_set), "validation": len(val_set), "test": len(test_set)}},
-        "settings": {"epochs": args.epochs, "batchSize": args.batch_size, "learningRate": args.lr,
+        "settings": {"architecture": args.architecture, "epochs": args.epochs, "batchSize": args.batch_size, "learningRate": args.lr,
                      "seed": args.seed, "bestEpoch": best_epoch},
         "test": test, "history": history,
     }
     save_checkpoint(args.out, model, classes, args.version, trained_at,
-                    {"testAccuracy": test["accuracy"], "perClass": test["perClass"]})
+                    {"testAccuracy": test["accuracy"], "perClass": test["perClass"]}, args.architecture)
     report_path = Path(args.out).with_name(Path(args.out).stem + "_report.json")
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 

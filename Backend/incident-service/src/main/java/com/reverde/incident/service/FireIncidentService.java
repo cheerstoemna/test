@@ -1,13 +1,20 @@
 package com.reverde.incident.service;
 
+import com.reverde.incident.security.Caller;
+
 import com.reverde.incident.dto.FireIncidentRequest;
 import com.reverde.incident.entity.FireIncident;
+import com.reverde.incident.entity.IncidentPhoto;
 import com.reverde.incident.entity.IncidentStatus;
+import com.reverde.incident.entity.IncidentEventType;
 import com.reverde.incident.repository.FireIncidentRepository;
 import com.reverde.incident.repository.DamageAssessmentRepository;
+import com.reverde.incident.repository.IncidentPhotoRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,15 +30,24 @@ public class FireIncidentService {
     private final FireIncidentRepository fireIncidentRepository;
     private final DamageAssessmentRepository damageAssessmentRepository;
     private final ForestZoneLookup forestZones;
+    private final IncidentPhotoRepository photoRepository;
+    private final PhotoStorage photoStorage;
+    private final IncidentHistory history;
 
     public FireIncidentService(
             FireIncidentRepository fireIncidentRepository,
             DamageAssessmentRepository damageAssessmentRepository,
-            ForestZoneLookup forestZones) {
+            ForestZoneLookup forestZones,
+            IncidentPhotoRepository photoRepository,
+            PhotoStorage photoStorage,
+            IncidentHistory history) {
 
         this.fireIncidentRepository = fireIncidentRepository;
         this.damageAssessmentRepository = damageAssessmentRepository;
         this.forestZones = forestZones;
+        this.photoRepository = photoRepository;
+        this.photoStorage = photoStorage;
+        this.history = history;
     }
 
     // CREATE
@@ -48,7 +64,16 @@ public class FireIncidentService {
 
         incident.setStatus(IncidentStatus.REPORTED);
 
-        return fireIncidentRepository.save(incident);
+        Caller caller = Caller.current();
+        if (caller.userId() != null) {
+            incident.setReportedBy(caller.userId());
+            incident.setReporterName(caller.name());
+        }
+
+        FireIncident saved = fireIncidentRepository.save(incident);
+        history.record(saved.getId(), IncidentEventType.REPORTED, "Forest zone " + saved.getForestZoneId()
+                + ", fire on " + saved.getFireDate() + ", at " + saved.getLatitude() + ", " + saved.getLongitude());
+        return saved;
     }
 
     // READ ALL
@@ -63,9 +88,12 @@ public class FireIncidentService {
         if (forestZoneId != null && forestZoneId <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "forestZoneId must be positive.");
         }
+        // A reporter only sees their own reports; officers and other services see all.
+        Caller caller = Caller.current();
         Specification<FireIncident> filter = (root, query, cb) -> cb.and(
             forestZoneId == null ? cb.conjunction() : cb.equal(root.get("forestZoneId"), forestZoneId),
-            status == null ? cb.conjunction() : cb.equal(root.get("status"), status));
+            status == null ? cb.conjunction() : cb.equal(root.get("status"), status),
+            caller.isReporter() ? cb.equal(root.get("reportedBy"), caller.userId()) : cb.conjunction());
         return fireIncidentRepository.findAll(filter, Sort.by("id"));
     }
 
@@ -94,12 +122,26 @@ public class FireIncidentService {
             }
             forestZones.requireZone(request.forestZoneId());
         }
+        List<String> changes = new java.util.ArrayList<>();
+        if (!request.forestZoneId().equals(incident.getForestZoneId()))
+            changes.add("forest zone " + incident.getForestZoneId() + " → " + request.forestZoneId());
+        if (!request.fireDate().equals(incident.getFireDate()))
+            changes.add("fire date " + incident.getFireDate() + " → " + request.fireDate());
+        if (!request.latitude().equals(incident.getLatitude()) || !request.longitude().equals(incident.getLongitude()))
+            changes.add("location " + incident.getLatitude() + ", " + incident.getLongitude()
+                    + " → " + request.latitude() + ", " + request.longitude());
+
         incident.setForestZoneId(request.forestZoneId());
         incident.setFireDate(request.fireDate());
         incident.setLatitude(request.latitude());
         incident.setLongitude(request.longitude());
 
-        return fireIncidentRepository.save(incident);
+        FireIncident saved = fireIncidentRepository.save(incident);
+        if (!changes.isEmpty()) {
+            String text = String.join("; ", changes);
+            history.record(id, IncidentEventType.EDITED, Character.toUpperCase(text.charAt(0)) + text.substring(1));
+        }
+        return saved;
     }
 
     // DELETE
@@ -114,7 +156,14 @@ public class FireIncidentService {
             );
         }
 
+        // The photos belong to the report: they are deleted with it. Their files are removed only after
+        // the database change is committed, so a failed delete never loses a photo.
+        List<IncidentPhoto> photos = photoRepository.findByIncidentIdOrderByIdAsc(id);
+
         try {
+            photoRepository.deleteAll(photos);
+            photoRepository.flush();
+            history.deleteFor(id);
             fireIncidentRepository.delete(incident);
             fireIncidentRepository.flush();
         } catch (DataIntegrityViolationException exception) {
@@ -123,6 +172,17 @@ public class FireIncidentService {
                     "Cannot delete this incident because it is referenced",
                     exception
             );
+        }
+        List<String> files = photos.stream().map(IncidentPhoto::getStorageName).toList();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    files.forEach(photoStorage::deleteQuietly);
+                }
+            });
+        } else {
+            files.forEach(photoStorage::deleteQuietly);
         }
     }
 
@@ -154,6 +214,9 @@ public class FireIncidentService {
 
         incident.setStatus(newStatus);
 
-        return fireIncidentRepository.save(incident);
+        FireIncident saved = fireIncidentRepository.save(incident);
+        history.record(id, newStatus == IncidentStatus.VERIFIED ? IncidentEventType.VERIFIED : IncidentEventType.CLOSED,
+                currentStatus + " → " + newStatus);
+        return saved;
     }
 }

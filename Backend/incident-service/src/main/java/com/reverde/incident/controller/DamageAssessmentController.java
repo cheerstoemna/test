@@ -21,11 +21,17 @@ import java.util.List;
 public class DamageAssessmentController {
 
     private final DamageAssessmentService damageAssessmentService;
+    private final com.reverde.incident.service.FireIncidentService incidents;
+    private final com.reverde.incident.security.IncidentAccess access;
 
     public DamageAssessmentController(
-            DamageAssessmentService damageAssessmentService) {
+            DamageAssessmentService damageAssessmentService,
+            com.reverde.incident.service.FireIncidentService incidents,
+            com.reverde.incident.security.IncidentAccess access) {
 
         this.damageAssessmentService = damageAssessmentService;
+        this.incidents = incidents;
+        this.access = access;
     }
 
     // CREATE
@@ -35,6 +41,7 @@ public class DamageAssessmentController {
     public DamageAssessment createAssessment(
             @Valid @RequestBody DamageAssessmentRequest request) {
 
+        access.requireReviewer("record damage assessments");
         return damageAssessmentService.createAssessment(request);
     }
 
@@ -52,7 +59,9 @@ public class DamageAssessmentController {
     public DamageAssessment getAssessmentById(
             @PathVariable Long id) {
 
-        return damageAssessmentService.getAssessmentById(id);
+        DamageAssessment assessment = damageAssessmentService.getAssessmentById(id);
+        access.requireView(incidents.getIncidentById(assessment.getIncidentId()));
+        return assessment;
     }
 
     // UPDATE
@@ -62,6 +71,7 @@ public class DamageAssessmentController {
             @PathVariable Long id,
             @Valid @RequestBody DamageAssessmentRequest request) {
 
+        access.requireReviewer("change damage assessments");
         return damageAssessmentService.updateAssessment(id, request);
     }
 
@@ -71,6 +81,7 @@ public class DamageAssessmentController {
     @Operation(summary = "Delete a damage assessment")
     public void deleteAssessment(@PathVariable Long id) {
 
+        access.requireReviewer("delete damage assessments");
         damageAssessmentService.deleteAssessment(id);
     }
 }
