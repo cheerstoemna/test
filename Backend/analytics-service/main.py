@@ -6,6 +6,7 @@ import io
 import logging
 import os
 from pathlib import Path
+from typing import Literal, Optional
 
 from datetime import date
 
@@ -31,6 +32,8 @@ def load_classifier():
     classifier = FireClassifier.load(path)
     log.warning("Loaded fire model %s (%s)", classifier.model_version, ", ".join(classifier.classes))
     return classifier
+
+import risk_model
 
 
 @asynccontextmanager
@@ -63,15 +66,16 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Reverde | Analytics",
     version="1.0.0",
-    description=("Polyglot analytics service. Classifies incident photos with a CNN trained by the team; "
-                 "no external API is called. Use gateway Swagger for unified access."),
+    description=("Polyglot analytics service. Classifies incident photos with a CNN trained by the team "
+                 "and predicts fire risk for Fire Risk; no external API is called. Use gateway Swagger for unified access."),
     lifespan=lifespan,
     openapi_url=None,
     docs_url=None,
     openapi_tags=[{"name": "Service connectivity", "description": "Instance identity and process health."},
                   {"name": "Fire photo analysis", "description": "Fire/no-fire classification of incident photos."},
                   {"name": "Incident photo checks",
-                   "description": "Near-duplicate photos and reports of the same fire; no model needed."}],
+                   "description": "Near-duplicate photos and reports of the same fire; no model needed."},
+                  {"name": "Fire-risk prediction", "description": "Predicted fire risk for Fire Risk (contract C17)."}],
 )
 
 
@@ -299,6 +303,33 @@ def group_incidents(body: GroupingRequest) -> GroupingResult:
             maxSpreadKm=round(spread, 3), firstSeen=times[0].isoformat(), lastSeen=times[-1].isoformat()))
     return GroupingResult(groups=groups, reportsInSharedGroups=sum(g.size for g in groups if g.size > 1),
                           maxDistanceKm=body.maxDistanceKm, maxHoursApart=body.maxHoursApart)
+
+
+class FireRiskFeatures(BaseModel):
+    forestZoneId: int = Field(gt=0, examples=[4])
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90, examples=[36.8])
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180, examples=[8.7])
+    temperatureCelsius: float = Field(ge=-100, le=100, examples=[38.5])
+    humidityPercent: float = Field(ge=0, le=100, examples=[22.0])
+    windSpeedKph: float = Field(ge=0, examples=[35.0])
+    rainfallMm: float = Field(ge=0, examples=[0.0])
+    recordedAt: datetime = Field(description="Observation time in UTC")
+
+
+class FireRiskPrediction(BaseModel):
+    riskScore: int = Field(ge=0, le=100, examples=[81])
+    riskLevel: Literal["LOW", "MODERATE", "HIGH", "VERY_HIGH"]
+    modelVersion: str = Field(examples=["rules-v1"])
+
+
+@app.post("/predict/fire-risk", response_model=FireRiskPrediction, tags=["Fire-risk prediction"],
+          summary="Predict the fire risk of a forest zone from its weather",
+          description="Returns a 0-100 score. Fire Risk stores the assessment; Analytics stores nothing.")
+def predict_fire_risk(features: FireRiskFeatures) -> FireRiskPrediction:
+    score = risk_model.predict_score(features.temperatureCelsius, features.humidityPercent,
+                                     features.windSpeedKph, features.rainfallMm)
+    return FireRiskPrediction(riskScore=score, riskLevel=risk_model.level_for(score),
+                              modelVersion=risk_model.MODEL_VERSION)
 
 
 @app.get("/openapi.json", include_in_schema=False)

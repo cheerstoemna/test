@@ -4,6 +4,21 @@ server:
 spring:
   application:
     name: fire-risk-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          forest-biodiversity-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
+          analytics-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
+    loadbalancer:
+      cache:
+        enabled: false
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/fire_risk_db}
     username: ${DB_USERNAME:fire_risk}

@@ -10,8 +10,9 @@ public class WeatherRecord {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 120)
-    private String forestZone;
+    // Nullable only for legacy rows awaiting an ID mapping.
+    @Column(name = "forest_zone_id")
+    private Long forestZoneId;
 
     @Column(nullable = false, precision = 6, scale = 2)
     private BigDecimal temperatureCelsius;
@@ -31,8 +32,8 @@ public class WeatherRecord {
     public WeatherRecord() {}
 
     public Long getId() { return id; }
-    public String getForestZone() { return forestZone; }
-    public void setForestZone(String forestZone) { this.forestZone = forestZone; }
+    public Long getForestZoneId() { return forestZoneId; }
+    public void setForestZoneId(Long forestZoneId) { this.forestZoneId = forestZoneId; }
     public BigDecimal getTemperatureCelsius() { return temperatureCelsius; }
     public void setTemperatureCelsius(BigDecimal temperatureCelsius) { this.temperatureCelsius = temperatureCelsius; }
     public BigDecimal getHumidityPercent() { return humidityPercent; }

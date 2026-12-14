@@ -2,7 +2,7 @@ export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'VERY_HIGH';
 
 export interface WeatherRecord {
   id: number;
-  forestZone: string;
+  forestZoneId: number;
   temperatureCelsius: number;
   humidityPercent: number;
   windSpeedKph: number;
@@ -11,7 +11,7 @@ export interface WeatherRecord {
 }
 
 export interface WeatherRecordRequest {
-  forestZone: string;
+  forestZoneId: number | null;
   temperatureCelsius: number;
   humidityPercent: number;
   windSpeedKph: number;
@@ -21,7 +21,7 @@ export interface WeatherRecordRequest {
 
 export interface RiskAssessment {
   id: number;
-  forestZone: string;
+  forestZoneId: number;
   riskScore: number;
   riskLevel: RiskLevel;
   assessedAt: string;
@@ -29,11 +29,18 @@ export interface RiskAssessment {
 }
 
 export interface RiskAssessmentRequest {
-  forestZone: string;
+  forestZoneId: number | null;
   riskScore: number;
   riskLevel: RiskLevel;
   assessedAt: string;
   weatherRecordId: number | null;
+}
+
+/** Result of POST /risk-assessments/calculate: source is ANALYTICS, or RULES when Analytics was unavailable. */
+export interface CalculatedRisk {
+  assessment: RiskAssessment;
+  source: 'ANALYTICS' | 'RULES';
+  modelVersion: string | null;
 }
 
 export interface RiskThreshold {

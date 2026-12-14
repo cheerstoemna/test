@@ -6,6 +6,7 @@
 .rw-tabs button{border:0;background:none;padding:13px 18px;font-size:14px;color:#6d7d73;border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:600;white-space:nowrap}
 .rw-tabs button:hover{color:var(--leaf)}.rw-tabs button.active{color:var(--leaf);border-color:var(--leaf)}
 .rw-alert{background:var(--ember-bg);color:var(--ember);border:1px solid #f1cdbb;border-radius:8px;padding:14px 18px;margin-bottom:20px;font-size:14px}
+.rw-notice{background:#e8f3ea;color:#1f5f33;border:1px solid #b9d9c1;border-radius:8px;padding:14px 18px;margin-bottom:20px;font-size:14px}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:18px}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:6px;text-align:left;color:inherit;cursor:pointer}
 .kpi:hover{border-color:#91a88d}.kpi-label{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#55795f;font-weight:700}

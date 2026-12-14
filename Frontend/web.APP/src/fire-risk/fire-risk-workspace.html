@@ -1,112 +1,113 @@
 <section class="rw" aria-label="Fire risk and weather workspace">
- <div class="rw-head">
-  <div><div class="eyebrow">MODULE WORKSPACE · FIRE RISK &amp; WEATHER</div><h1 class="rw-title">Fire risk &amp; weather<br><span>Know the conditions.</span></h1>
-   <p class="intro">Review observations from forest zones, record risk assessments, and tune the score ranges used by your team.</p></div>
-  <div class="rw-actions"><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="newAssessment()">+ New assessment</button></div>
- </div>
+    <div class="rw-head">
+        <div><div class="eyebrow">MODULE WORKSPACE · FIRE RISK &amp; WEATHER</div><h1 class="rw-title">Fire risk &amp; weather<br><span>Know the conditions.</span></h1>
+            <p class="intro">Review observations from forest zones, record risk assessments, and tune the score ranges used by your team.</p></div>
+        <div class="rw-actions"><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="newAssessment()">+ New assessment</button></div>
+    </div>
 
- <nav class="rw-tabs" role="tablist" aria-label="Fire Risk views">
-  @for (item of tabs; track item.id) {<button role="tab" [attr.aria-selected]="tab() === item.id" [class.active]="tab() === item.id" (click)="open(item.id)">{{item.label}}</button>}
- </nav>
+    <nav class="rw-tabs" role="tablist" aria-label="Fire Risk views">
+        @for (item of tabs; track item.id) {<button role="tab" [attr.aria-selected]="tab() === item.id" [class.active]="tab() === item.id" (click)="open(item.id)">{{item.label}}</button>}
+    </nav>
 
- @if (loadError()) {<div class="rw-alert" role="alert"><strong>Could not load Fire Risk data.</strong> {{loadError()}} <button class="link" (click)="refresh()">Try again</button></div>}
+    @if (notice()) {<div class="rw-notice" role="status">{{notice()}}</div>}
+    @if (loadError()) {<div class="rw-alert" role="alert"><strong>Could not load Fire Risk data.</strong> {{loadError()}} <button class="link" (click)="refresh()">Try again</button></div>}
 
- @if (formTab(); as form) {
-  <article class="panel form-panel">
-   @if (form === 'assessments') {
-    <form (ngSubmit)="saveAssessment()" #assessmentNgForm="ngForm">
-     <header><div><span class="eyebrow">{{editingId() === null ? 'NEW RECORD' : 'UPDATE RECORD'}}</span><h2>{{editingId() === null ? 'New risk assessment' : 'Edit risk assessment'}}</h2></div><button type="button" class="icon" aria-label="Close form" (click)="closeForm()">✕</button></header>
-     <div class="fields">
-      <label>Forest zone<input name="forestZone" required maxlength="120" [(ngModel)]="assessmentForm.forestZone" placeholder="Kroumirie north ridge"></label>
-      <label>Risk score (0–100)<input name="riskScore" type="number" min="0" max="100" required [(ngModel)]="assessmentForm.riskScore"></label>
-      <label>Risk level<select name="riskLevel" required [(ngModel)]="assessmentForm.riskLevel">@for (level of riskLevels; track level.value) {<option [value]="level.value">{{level.label}}</option>}</select></label>
-      <label>Assessed at<input name="assessedAt" type="datetime-local" required [(ngModel)]="assessmentForm.assessedAt"></label>
-      <label class="full">Weather record <select name="weatherRecordId" [(ngModel)]="assessmentForm.weatherRecordId"><option [ngValue]="null">No linked observation</option>@for (weather of orderedWeather(); track weather.id) {<option [ngValue]="weather.id">#{{weather.id}} · {{weather.forestZone}} · {{weather.temperatureCelsius}}°C · {{weather.recordedAt | date:'medium'}}</option>}</select><small>Link the observation used for this assessment, if one is recorded.</small></label>
-     </div>
-     @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
-     <div class="modal-actions"><button type="button" class="secondary" (click)="closeForm()">Cancel</button><button type="submit" class="primary" [disabled]="assessmentNgForm.invalid || saving()">{{saving() ? 'Saving…' : editingId() === null ? 'Create assessment' : 'Save changes'}}</button></div>
-    </form>
-   } @else if (form === 'weather') {
-    <form (ngSubmit)="saveWeather()" #weatherNgForm="ngForm">
-     <header><div><span class="eyebrow">{{editingId() === null ? 'NEW OBSERVATION' : 'UPDATE OBSERVATION'}}</span><h2>{{editingId() === null ? 'New weather record' : 'Edit weather record'}}</h2></div><button type="button" class="icon" aria-label="Close form" (click)="closeForm()">✕</button></header>
-     <div class="fields">
-      <label class="full">Forest zone<input name="forestZone" required maxlength="120" [(ngModel)]="weatherForm.forestZone" placeholder="Kroumirie north ridge"></label>
-      <label>Temperature (°C)<input name="temperatureCelsius" type="number" min="-100" max="100" step="0.01" required [(ngModel)]="weatherForm.temperatureCelsius"></label>
-      <label>Humidity (%)<input name="humidityPercent" type="number" min="0" max="100" step="0.01" required [(ngModel)]="weatherForm.humidityPercent"></label>
-      <label>Wind (km/h)<input name="windSpeedKph" type="number" min="0" step="0.01" required [(ngModel)]="weatherForm.windSpeedKph"></label>
-      <label>Rainfall (mm)<input name="rainfallMm" type="number" min="0" step="0.01" required [(ngModel)]="weatherForm.rainfallMm"></label>
-      <label class="full">Recorded at<input name="recordedAt" type="datetime-local" required [(ngModel)]="weatherForm.recordedAt"></label>
-     </div>
-     @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
-     <div class="modal-actions"><button type="button" class="secondary" (click)="closeForm()">Cancel</button><button type="submit" class="primary" [disabled]="weatherNgForm.invalid || saving()">{{saving() ? 'Saving…' : editingId() === null ? 'Save observation' : 'Save changes'}}</button></div>
-    </form>
-   } @else {
-    <form (ngSubmit)="saveThreshold()" #thresholdNgForm="ngForm">
-     <header><div><span class="eyebrow">{{editingId() === null ? 'NEW RULE' : 'UPDATE RULE'}}</span><h2>{{editingId() === null ? 'New risk threshold' : 'Edit risk threshold'}}</h2></div><button type="button" class="icon" aria-label="Close form" (click)="closeForm()">✕</button></header>
-     <div class="fields">
-      <label class="full">Risk level<select name="riskLevel" required [(ngModel)]="thresholdForm.riskLevel">@for (level of riskLevels; track level.value) {<option [value]="level.value">{{level.label}}</option>}</select><small>Only one threshold can exist for each risk level.</small></label>
-      <label>Minimum score<input name="minimumScore" type="number" min="0" max="100" required [(ngModel)]="thresholdForm.minimumScore"></label>
-      <label>Maximum score<input name="maximumScore" type="number" min="0" max="100" required [(ngModel)]="thresholdForm.maximumScore"></label>
-     </div>
-     @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
-     <div class="modal-actions"><button type="button" class="secondary" (click)="closeForm()">Cancel</button><button type="submit" class="primary" [disabled]="thresholdNgForm.invalid || thresholdForm.minimumScore > thresholdForm.maximumScore || saving()">{{saving() ? 'Saving…' : editingId() === null ? 'Create threshold' : 'Save changes'}}</button></div>
-    </form>
-   }
-  </article>
- }
+    @if (formTab(); as form) {
+        <article class="panel form-panel">
+            @if (form === 'assessments') {
+                <form (ngSubmit)="saveAssessment()" #assessmentNgForm="ngForm">
+                    <header><div><span class="eyebrow">{{editingId() === null ? 'NEW RECORD' : 'UPDATE RECORD'}}</span><h2>{{editingId() === null ? 'New risk assessment' : 'Edit risk assessment'}}</h2></div><button type="button" class="icon" aria-label="Close form" (click)="closeForm()">✕</button></header>
+                    <div class="fields">
+                        <label>Forest zone<select name="forestZoneId" required [(ngModel)]="assessmentForm.forestZoneId"><option [ngValue]="null" disabled>Choose a forest zone</option>@for (zone of zones(); track zone.id) {<option [ngValue]="zone.id">{{zone.name}} · {{zone.governorate}}</option>}</select>@if (zonesError()) {<small class="form-error">{{zonesError()}}</small>}</label>
+                        <label>Risk score (0–100)<input name="riskScore" type="number" min="0" max="100" required [(ngModel)]="assessmentForm.riskScore"></label>
+                        <label>Risk level<select name="riskLevel" required [(ngModel)]="assessmentForm.riskLevel">@for (level of riskLevels; track level.value) {<option [value]="level.value">{{level.label}}</option>}</select></label>
+                        <label>Assessed at<input name="assessedAt" type="datetime-local" required [(ngModel)]="assessmentForm.assessedAt"></label>
+                        <label class="full">Weather record <select name="weatherRecordId" [(ngModel)]="assessmentForm.weatherRecordId"><option [ngValue]="null">No linked observation</option>@for (weather of orderedWeather(); track weather.id) {<option [ngValue]="weather.id">#{{weather.id}} · {{zoneName(weather.forestZoneId)}} · {{weather.temperatureCelsius}}°C · {{weather.recordedAt | date:'medium'}}</option>}</select><small>Link the observation used for this assessment, if one is recorded.</small></label>
+                    </div>
+                    @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
+                    <div class="modal-actions"><button type="button" class="secondary" (click)="closeForm()">Cancel</button><button type="submit" class="primary" [disabled]="assessmentNgForm.invalid || saving()">{{saving() ? 'Saving…' : editingId() === null ? 'Create assessment' : 'Save changes'}}</button></div>
+                </form>
+            } @else if (form === 'weather') {
+                <form (ngSubmit)="saveWeather()" #weatherNgForm="ngForm">
+                    <header><div><span class="eyebrow">{{editingId() === null ? 'NEW OBSERVATION' : 'UPDATE OBSERVATION'}}</span><h2>{{editingId() === null ? 'New weather record' : 'Edit weather record'}}</h2></div><button type="button" class="icon" aria-label="Close form" (click)="closeForm()">✕</button></header>
+                    <div class="fields">
+                        <label class="full">Forest zone<select name="forestZoneId" required [(ngModel)]="weatherForm.forestZoneId"><option [ngValue]="null" disabled>Choose a forest zone</option>@for (zone of zones(); track zone.id) {<option [ngValue]="zone.id">{{zone.name}} · {{zone.governorate}}</option>}</select>@if (zonesError()) {<small class="form-error">{{zonesError()}}</small>}</label>
+                        <label>Temperature (°C)<input name="temperatureCelsius" type="number" min="-100" max="100" step="0.01" required [(ngModel)]="weatherForm.temperatureCelsius"></label>
+                        <label>Humidity (%)<input name="humidityPercent" type="number" min="0" max="100" step="0.01" required [(ngModel)]="weatherForm.humidityPercent"></label>
+                        <label>Wind (km/h)<input name="windSpeedKph" type="number" min="0" step="0.01" required [(ngModel)]="weatherForm.windSpeedKph"></label>
+                        <label>Rainfall (mm)<input name="rainfallMm" type="number" min="0" step="0.01" required [(ngModel)]="weatherForm.rainfallMm"></label>
+                        <label class="full">Recorded at<input name="recordedAt" type="datetime-local" required [(ngModel)]="weatherForm.recordedAt"></label>
+                    </div>
+                    @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
+                    <div class="modal-actions"><button type="button" class="secondary" (click)="closeForm()">Cancel</button><button type="submit" class="primary" [disabled]="weatherNgForm.invalid || saving()">{{saving() ? 'Saving…' : editingId() === null ? 'Save observation' : 'Save changes'}}</button></div>
+                </form>
+            } @else {
+                <form (ngSubmit)="saveThreshold()" #thresholdNgForm="ngForm">
+                    <header><div><span class="eyebrow">{{editingId() === null ? 'NEW RULE' : 'UPDATE RULE'}}</span><h2>{{editingId() === null ? 'New risk threshold' : 'Edit risk threshold'}}</h2></div><button type="button" class="icon" aria-label="Close form" (click)="closeForm()">✕</button></header>
+                    <div class="fields">
+                        <label class="full">Risk level<select name="riskLevel" required [(ngModel)]="thresholdForm.riskLevel">@for (level of riskLevels; track level.value) {<option [value]="level.value">{{level.label}}</option>}</select><small>Only one threshold can exist for each risk level.</small></label>
+                        <label>Minimum score<input name="minimumScore" type="number" min="0" max="100" required [(ngModel)]="thresholdForm.minimumScore"></label>
+                        <label>Maximum score<input name="maximumScore" type="number" min="0" max="100" required [(ngModel)]="thresholdForm.maximumScore"></label>
+                    </div>
+                    @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
+                    <div class="modal-actions"><button type="button" class="secondary" (click)="closeForm()">Cancel</button><button type="submit" class="primary" [disabled]="thresholdNgForm.invalid || thresholdForm.minimumScore > thresholdForm.maximumScore || saving()">{{saving() ? 'Saving…' : editingId() === null ? 'Create threshold' : 'Save changes'}}</button></div>
+                </form>
+            }
+        </article>
+    }
 
- @if (tab() === 'dashboard') {
-  @if (loading() && !assessments().length && !weatherRecords().length && !thresholds().length) {<div class="skeleton">Loading Fire Risk workspace…</div>} @else {
-   <div class="kpis">
-    <button class="kpi" (click)="open('assessments')"><span class="kpi-label">Risk assessments</span><strong>{{assessments().length}}</strong><small>recorded across forest zones</small></button>
-    <button class="kpi kpi-alert" [class.calm]="!severeCount()" (click)="open('assessments')"><span class="kpi-label">High risk assessments</span><strong>{{severeCount()}}</strong><small>{{severeCount() ? 'Review response priorities ›' : 'No high risk records'}}</small></button>
-    <button class="kpi" (click)="open('weather')"><span class="kpi-label">Weather observations</span><strong>{{weatherRecords().length}}</strong><small>conditions recorded in the field</small></button>
-    <button class="kpi" (click)="open('thresholds')"><span class="kpi-label">Risk thresholds</span><strong>{{thresholds().length}} / 4</strong><small>score bands configured</small></button>
-   </div>
+    @if (tab() === 'dashboard') {
+        @if (loading() && !assessments().length && !weatherRecords().length && !thresholds().length) {<div class="skeleton">Loading Fire Risk workspace…</div>} @else {
+            <div class="kpis">
+                <button class="kpi" (click)="open('assessments')"><span class="kpi-label">Risk assessments</span><strong>{{assessments().length}}</strong><small>recorded across forest zones</small></button>
+                <button class="kpi kpi-alert" [class.calm]="!severeCount()" (click)="open('assessments')"><span class="kpi-label">High risk assessments</span><strong>{{severeCount()}}</strong><small>{{severeCount() ? 'Review response priorities ›' : 'No high risk records'}}</small></button>
+                <button class="kpi" (click)="open('weather')"><span class="kpi-label">Weather observations</span><strong>{{weatherRecords().length}}</strong><small>conditions recorded in the field</small></button>
+                <button class="kpi" (click)="open('thresholds')"><span class="kpi-label">Risk thresholds</span><strong>{{thresholds().length}} / 4</strong><small>score bands configured</small></button>
+            </div>
 
-   <div class="rw-grid">
-    <article class="panel">
-     <header><h2>Assessment overview</h2><span class="subtle">Risk score from 0 to 100</span></header>
-     <div class="util"><div class="util-copy"><strong>{{averageScore()}}</strong><span>average score across {{assessments().length}} assessment{{assessments().length === 1 ? '' : 's'}}</span></div><div class="bar"><span [style.width.%]="averageScore()"></span></div></div>
-     @for (level of riskLevels; track level.value) {<div class="risk-row"><div class="cat-copy"><span>{{level.label}}</span><small>{{levelCounts()[level.value]}} assessment{{levelCounts()[level.value] === 1 ? '' : 's'}}</small></div><div class="bar {{level.value.toLowerCase().replace('_','-')}}"><span [style.width.%]="levelWidth(level.value)"></span></div><b>{{levelCounts()[level.value]}}</b></div>}
-     @if (!assessments().length) {<p class="empty">No assessments yet. Add one to begin tracking risk by zone.</p>}
-    </article>
-    <article class="panel">
-     <header><h2>Latest weather</h2><button class="link" (click)="open('weather')">All observations ›</button></header>
-     @if (orderedWeather().length) {@for (weather of orderedWeather().slice(0, 4); track weather.id) {
-      <div class="weather-row"><div><strong>{{weather.forestZone}}</strong><small>{{weather.recordedAt | date:'medium'}}</small></div><div class="weather-metrics"><b>{{weather.temperatureCelsius}}°C</b><span>{{weather.humidityPercent}}% humidity</span><span>{{weather.windSpeedKph}} km/h wind</span></div></div>
-     }} @else {<p class="empty">No weather observations yet.</p>}
-     <div class="threshold-preview"><div><span class="eyebrow">RISK SCORE BANDS</span><p>{{thresholds().length ? 'Configured thresholds used by your team.' : 'No thresholds configured yet.'}}</p></div><button class="secondary small" (click)="open('thresholds')">Manage bands</button></div>
-    </article>
-   </div>
+            <div class="rw-grid">
+                <article class="panel">
+                    <header><h2>Assessment overview</h2><span class="subtle">Risk score from 0 to 100</span></header>
+                    <div class="util"><div class="util-copy"><strong>{{averageScore()}}</strong><span>average score across {{assessments().length}} assessment{{assessments().length === 1 ? '' : 's'}}</span></div><div class="bar"><span [style.width.%]="averageScore()"></span></div></div>
+                    @for (level of riskLevels; track level.value) {<div class="risk-row"><div class="cat-copy"><span>{{level.label}}</span><small>{{levelCounts()[level.value]}} assessment{{levelCounts()[level.value] === 1 ? '' : 's'}}</small></div><div class="bar {{level.value.toLowerCase().replace('_','-')}}"><span [style.width.%]="levelWidth(level.value)"></span></div><b>{{levelCounts()[level.value]}}</b></div>}
+                    @if (!assessments().length) {<p class="empty">No assessments yet. Add one to begin tracking risk by zone.</p>}
+                </article>
+                <article class="panel">
+                    <header><h2>Latest weather</h2><button class="link" (click)="open('weather')">All observations ›</button></header>
+                    @if (orderedWeather().length) {@for (weather of orderedWeather().slice(0, 4); track weather.id) {
+                        <div class="weather-row"><div><strong>{{zoneName(weather.forestZoneId)}}</strong><small>{{weather.recordedAt | date:'medium'}}</small></div><div class="weather-metrics"><b>{{weather.temperatureCelsius}}°C</b><span>{{weather.humidityPercent}}% humidity</span><span>{{weather.windSpeedKph}} km/h wind</span></div></div>
+                    }} @else {<p class="empty">No weather observations yet.</p>}
+                    <div class="threshold-preview"><div><span class="eyebrow">RISK SCORE BANDS</span><p>{{thresholds().length ? 'Configured thresholds used by your team.' : 'No thresholds configured yet.'}}</p></div><button class="secondary small" (click)="open('thresholds')">Manage bands</button></div>
+                </article>
+            </div>
 
-   <article class="panel">
-    <header><h2>Recent risk assessments</h2><button class="link" (click)="open('assessments')">View all ›</button></header>
-    @if (orderedAssessments().length) {<div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Risk level</th><th>Score</th><th>Weather record</th><th>Assessed</th></tr></thead><tbody>
-     @for (row of orderedAssessments().slice(0, 6); track row.id) {<tr><td><strong>{{row.forestZone}}</strong></td><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><div class="gauge"><span class="qty" [class.warn]="row.riskScore >= 61">{{row.riskScore}}</span><div class="bar mini {{scoreClass(row.riskScore)}}"><span [style.width.%]="scoreWidth(row.riskScore)"></span></div></div></td><td>{{row.weatherRecordId ? '#'+row.weatherRecordId : '—'}}</td><td>{{row.assessedAt | date:'medium'}}</td></tr>}
-    </tbody></table></div>} @else {<p class="empty">Your assessment history will appear here.</p>}
-   </article>
-  }
- }
+            <article class="panel">
+                <header><h2>Recent risk assessments</h2><button class="link" (click)="open('assessments')">View all ›</button></header>
+                @if (orderedAssessments().length) {<div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Risk level</th><th>Score</th><th>Weather record</th><th>Assessed</th></tr></thead><tbody>
+                    @for (row of orderedAssessments().slice(0, 6); track row.id) {<tr><td><strong>{{zoneName(row.forestZoneId)}}</strong></td><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><div class="gauge"><span class="qty" [class.warn]="row.riskScore >= 61">{{row.riskScore}}</span><div class="bar mini {{scoreClass(row.riskScore)}}"><span [style.width.%]="scoreWidth(row.riskScore)"></span></div></div></td><td>{{row.weatherRecordId ? '#'+row.weatherRecordId : '—'}}</td><td>{{row.assessedAt | date:'medium'}}</td></tr>}
+                </tbody></table></div>} @else {<p class="empty">Your assessment history will appear here.</p>}
+            </article>
+        }
+    }
 
- @if (tab() === 'assessments') {
-  <div class="toolbar"><span class="subtle grow">Record and review risk scores for each forest zone.</span><button class="primary" (click)="newAssessment()">+ New assessment</button></div>
-  <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Risk level</th><th>Score</th><th>Weather</th><th>Assessed at</th><th class="right">Actions</th></tr></thead><tbody>
-   @for (row of orderedAssessments(); track row.id) {<tr><td><strong>{{row.forestZone}}</strong></td><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><div class="gauge"><span class="qty" [class.warn]="row.riskScore >= 61">{{row.riskScore}}</span><div class="bar mini {{scoreClass(row.riskScore)}}"><span [style.width.%]="scoreWidth(row.riskScore)"></span></div></div></td><td>@if (weatherFor(row.weatherRecordId); as weather) {<span>{{weather.forestZone}} · {{weather.temperatureCelsius}}°C</span>} @else {—}</td><td>{{row.assessedAt | date:'medium'}}</td><td class="row-actions"><button class="icon" title="Edit" aria-label="Edit assessment for {{row.forestZone}}" (click)="editAssessment(row)">✎</button><button class="icon danger" title="Delete" aria-label="Delete assessment for {{row.forestZone}}" (click)="deleteAssessment(row)">✕</button></td></tr>} @empty {@if (!loading()) {<tr><td colspan="6" class="empty">No risk assessments have been recorded.</td></tr>}}
-  </tbody></table></div></article>
- }
+    @if (tab() === 'assessments') {
+        <div class="toolbar"><span class="subtle grow">Record and review risk scores for each forest zone.</span><button class="primary" (click)="newAssessment()">+ New assessment</button></div>
+        <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Risk level</th><th>Score</th><th>Weather</th><th>Assessed at</th><th class="right">Actions</th></tr></thead><tbody>
+            @for (row of orderedAssessments(); track row.id) {<tr><td><strong>{{zoneName(row.forestZoneId)}}</strong></td><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><div class="gauge"><span class="qty" [class.warn]="row.riskScore >= 61">{{row.riskScore}}</span><div class="bar mini {{scoreClass(row.riskScore)}}"><span [style.width.%]="scoreWidth(row.riskScore)"></span></div></div></td><td>@if (weatherFor(row.weatherRecordId); as weather) {<span>{{zoneName(weather.forestZoneId)}} · {{weather.temperatureCelsius}}°C</span>} @else {—}</td><td>{{row.assessedAt | date:'medium'}}</td><td class="row-actions"><button class="icon" title="Edit" aria-label="Edit assessment for {{zoneName(row.forestZoneId)}}" (click)="editAssessment(row)">✎</button><button class="icon danger" title="Delete" aria-label="Delete assessment for {{zoneName(row.forestZoneId)}}" (click)="deleteAssessment(row)">✕</button></td></tr>} @empty {@if (!loading()) {<tr><td colspan="6" class="empty">No risk assessments have been recorded.</td></tr>}}
+        </tbody></table></div></article>
+    }
 
- @if (tab() === 'weather') {
-  <div class="toolbar"><span class="subtle grow">Weather observations connected to forest zones.</span><button class="primary" (click)="newWeather()">+ Add weather record</button></div>
-  <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Temperature</th><th>Humidity</th><th>Wind speed</th><th>Rainfall</th><th>Recorded at</th><th class="right">Actions</th></tr></thead><tbody>
-   @for (row of orderedWeather(); track row.id) {<tr><td><strong>{{row.forestZone}}</strong>@if (weatherInUse(row.id)) {<small class="desc">Linked to an assessment</small>}</td><td>{{row.temperatureCelsius}}°C</td><td>{{row.humidityPercent}}%</td><td>{{row.windSpeedKph}} km/h</td><td>{{row.rainfallMm}} mm</td><td>{{row.recordedAt | date:'medium'}}</td><td class="row-actions"><button class="icon" title="Edit" aria-label="Edit weather record for {{row.forestZone}}" (click)="editWeather(row)">✎</button><button class="icon danger" [attr.aria-label]="'Delete weather record for '+row.forestZone" [disabled]="weatherInUse(row.id)" [title]="weatherInUse(row.id) ? 'Remove its linked assessment before deleting this observation' : 'Delete'" (click)="deleteWeather(row)">✕</button></td></tr>} @empty {@if (!loading()) {<tr><td colspan="7" class="empty">No weather records have been added.</td></tr>}}
-  </tbody></table></div></article>
- }
+    @if (tab() === 'weather') {
+        <div class="toolbar"><span class="subtle grow">Weather observations connected to forest zones.</span><button class="primary" (click)="newWeather()">+ Add weather record</button></div>
+        <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Temperature</th><th>Humidity</th><th>Wind speed</th><th>Rainfall</th><th>Recorded at</th><th class="right">Actions</th></tr></thead><tbody>
+            @for (row of orderedWeather(); track row.id) {<tr><td><strong>{{zoneName(row.forestZoneId)}}</strong>@if (weatherInUse(row.id)) {<small class="desc">Linked to an assessment</small>}</td><td>{{row.temperatureCelsius}}°C</td><td>{{row.humidityPercent}}%</td><td>{{row.windSpeedKph}} km/h</td><td>{{row.rainfallMm}} mm</td><td>{{row.recordedAt | date:'medium'}}</td><td class="row-actions"><button class="icon" title="Calculate risk" aria-label="Calculate risk for weather record #{{row.id}}" (click)="calculate(row)" [disabled]="saving()">⚡</button><button class="icon" title="Edit" aria-label="Edit weather record for {{zoneName(row.forestZoneId)}}" (click)="editWeather(row)">✎</button><button class="icon danger" [attr.aria-label]="'Delete weather record for '+zoneName(row.forestZoneId)" [disabled]="weatherInUse(row.id)" [title]="weatherInUse(row.id) ? 'Remove its linked assessment before deleting this observation' : 'Delete'" (click)="deleteWeather(row)">✕</button></td></tr>} @empty {@if (!loading()) {<tr><td colspan="7" class="empty">No weather records have been added.</td></tr>}}
+        </tbody></table></div></article>
+    }
 
- @if (tab() === 'thresholds') {
-  <div class="toolbar"><span class="subtle grow">Configure the score ranges for the four risk levels. Scores are entered manually in assessments.</span><button class="primary" (click)="newThreshold()" [disabled]="thresholds().length >= 4">+ Add threshold</button></div>
-  <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Risk level</th><th>Score range</th><th>Range display</th><th class="right">Actions</th></tr></thead><tbody>
-   @for (row of thresholds(); track row.id) {<tr><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><strong>{{row.minimumScore}}–{{row.maximumScore}}</strong> / 100</td><td><div class="range-track"><span class="range-fill {{row.riskLevel}}" [style.left.%]="row.minimumScore" [style.width.%]="row.maximumScore - row.minimumScore"></span></div></td><td class="row-actions"><button class="icon" title="Edit" aria-label="Edit {{levelLabel(row.riskLevel)}} threshold" (click)="editThreshold(row)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{levelLabel(row.riskLevel)}} threshold" (click)="deleteThreshold(row)">✕</button></td></tr>} @empty {@if (!loading()) {<tr><td colspan="4" class="empty">No risk score thresholds have been configured.</td></tr>}}
-  </tbody></table></div></article>
- }
+    @if (tab() === 'thresholds') {
+        <div class="toolbar"><span class="subtle grow">Configure the score ranges for the four risk levels. Scores are entered manually in assessments.</span><button class="primary" (click)="newThreshold()" [disabled]="thresholds().length >= 4">+ Add threshold</button></div>
+        <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Risk level</th><th>Score range</th><th>Range display</th><th class="right">Actions</th></tr></thead><tbody>
+            @for (row of thresholds(); track row.id) {<tr><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><strong>{{row.minimumScore}}–{{row.maximumScore}}</strong> / 100</td><td><div class="range-track"><span class="range-fill {{row.riskLevel}}" [style.left.%]="row.minimumScore" [style.width.%]="row.maximumScore - row.minimumScore"></span></div></td><td class="row-actions"><button class="icon" title="Edit" aria-label="Edit {{levelLabel(row.riskLevel)}} threshold" (click)="editThreshold(row)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{levelLabel(row.riskLevel)}} threshold" (click)="deleteThreshold(row)">✕</button></td></tr>} @empty {@if (!loading()) {<tr><td colspan="4" class="empty">No risk score thresholds have been configured.</td></tr>}}
+        </tbody></table></div></article>
+    }
 </section>

@@ -22,6 +22,13 @@ Analytics at http://localhost:18080/swagger-ui.html. A 503 means no reachable
 Analytics instance has been discovered; running the Angular client alone does
 not start the Python backend.
 
+## Fire-risk prediction (contract C17)
+
+`POST /predict/fire-risk` (through the gateway: `/analytics/predict/fire-risk`) returns `riskScore` (0-100), `riskLevel`
+(`LOW`, `MODERATE`, `HIGH`, `VERY_HIGH`) and `modelVersion` for one weather observation. The model is the rule-based
+`rules-v1` in `risk_model.py`; fire-risk-service keeps an identical fallback (`RuleBasedRiskCalculator`), and both test suites
+assert the same parity table. Replace `predict_score()` with a trained model when one exists and change `MODEL_VERSION`.
+
 ## Fire photo classifier (CNN with transfer learning, no external API)
 
 `POST /predict/fire-image` classifies an incident photo (multipart field `image`, JPEG/PNG/WEBP, max 10 MB)
