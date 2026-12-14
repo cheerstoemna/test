@@ -1,0 +1,92 @@
+{
+  "modelVersion": "fire-resnet18-v1",
+  "trainedAt": "2026-12-14T00:04:00+00:00",
+  "classes": [
+    "FIRE",
+    "NO_FIRE"
+  ],
+  "dataset": {
+    "folder": "dataset",
+    "imagesPerClass": {
+      "fire": 1616,
+      "no_fire": 2911
+    },
+    "skipped": {},
+    "split": {
+      "train": 3169,
+      "validation": 679,
+      "test": 679
+    }
+  },
+  "settings": {
+    "architecture": "resnet18",
+    "epochs": 10,
+    "batchSize": 32,
+    "learningRate": 0.0005,
+    "seed": 42,
+    "bestEpoch": 1
+  },
+  "test": {
+    "accuracy": 0.9941,
+    "perClass": {
+      "FIRE": {
+        "precision": 0.9838,
+        "recall": 1.0,
+        "f1": 0.9918,
+        "support": 243
+      },
+      "NO_FIRE": {
+        "precision": 1.0,
+        "recall": 0.9908,
+        "f1": 0.9954,
+        "support": 436
+      }
+    },
+    "confusionMatrix": {
+      "labels": [
+        "FIRE",
+        "NO_FIRE"
+      ],
+      "rowsAreTruth": [
+        [
+          243,
+          0
+        ],
+        [
+          4,
+          432
+        ]
+      ]
+    }
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "trainLoss": 0.0929,
+      "trainAccuracy": 0.9738,
+      "validationLoss": 0.0272,
+      "validationAccuracy": 0.9882
+    },
+    {
+      "epoch": 2,
+      "trainLoss": 0.0322,
+      "trainAccuracy": 0.988,
+      "validationLoss": 0.0286,
+      "validationAccuracy": 0.9882
+    },
+    {
+      "epoch": 3,
+      "trainLoss": 0.0164,
+      "trainAccuracy": 0.9953,
+      "validationLoss": 0.0351,
+      "validationAccuracy": 0.9926
+    },
+    {
+      "epoch": 4,
+      "trainLoss": 0.0206,
+      "trainAccuracy": 0.9934,
+      "validationLoss": 0.035,
+      "validationAccuracy": 0.9867
+    }
+  ]
+}

@@ -3,6 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GatewayApi } from '../../../shared/api';
 import { IncidentApi } from '../../../shared/incident-api';
+import { IncidentPhotos } from '../../../shared/incident-photos';
+import { IncidentHistory } from '../../../shared/incident-history';
+import { AuthSession, ROLE_LABELS } from '../../../shared/auth-session';
+import { LoginPanel } from '../../../shared/login-panel';
+import { AccountAdmin } from '../../../shared/account-admin';
 import {
   AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentForestZone, IncidentStatus,
   assessmentValidation, filterIncidents, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
@@ -13,13 +18,15 @@ type Dialog = { kind: 'incident'; id: number | null } | { kind: 'assessment'; id
   { kind: 'details'; id: number } | { kind: 'confirm'; title: string; message: string; action: string; danger: boolean; run: () => Promise<unknown>; success: string };
 
 @Component({
-  selector: 'app-incident-workspace', standalone: true, imports: [CommonModule, FormsModule],
+  selector: 'app-incident-workspace', standalone: true, imports: [CommonModule, FormsModule, IncidentPhotos, IncidentHistory, LoginPanel, AccountAdmin],
   templateUrl: './incident-workspace.html', styleUrl: './incident-workspace.css'
 })
 export class IncidentWorkspace implements OnInit, OnDestroy {
   private readonly api = inject(IncidentApi);
   private readonly gateway = inject(GatewayApi);
   readonly modal = viewChild<ElementRef<HTMLDialogElement>>('modal');
+  /** The photo list inside the "report an incident" form. */
+  readonly reportPhotos = viewChild(IncidentPhotos);
   readonly statuses = INCIDENT_STATUSES;
   readonly label = statusLabel;
   readonly nextStatus = nextStatus;
@@ -60,6 +67,10 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   readonly detail = computed(() => { const d = this.dialog(); return d?.kind === 'details' ? this.incidents().find(item => item.id === d.id) : undefined; });
   readonly detailAssessments = computed(() => this.assessments().filter(item => item.incidentId === this.detail()?.id));
   incidentForm: IncidentDraft = newIncident();
+  readonly auth = inject(AuthSession);
+  readonly roleLabels = ROLE_LABELS;
+  readonly accountsOpen = signal(false);
+  private lastUser: number | null | undefined = undefined;
   assessmentForm: AssessmentDraft = newAssessment();
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private version = 0;
@@ -74,6 +85,14 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       if (this.dialog() && !element.open) element.showModal();
       else if (!this.dialog() && element.open) element.close();
     });
+    // Signing in or out must not leave another user's records on screen.
+    effect(() => {
+      const user = this.auth.user()?.id ?? null;
+      if (this.lastUser !== undefined && user !== this.lastUser) {
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.loaded.set(false); this.dialog.set(null); this.accountsOpen.set(false); if (user !== null) this.refresh(); });
+      }
+      this.lastUser = user;
+    });
     // Changing the gateway must not leave records from the previous environment on screen.
     effect(() => {
       const base = this.gateway.base();
@@ -83,9 +102,12 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       }
     });
   }
+  /** Officers edit any incident; a reporter only their own, until an officer has verified it. */
+  canEdit(item: FireIncident) { return this.auth.canReview() || (item.reportedBy === this.auth.user()?.id && item.status === 'REPORTED'); }
   ngOnInit() { this.refresh(); }
   ngOnDestroy() { this.destroyed = true; ++this.version; ++this.zonesVersion; clearTimeout(this.noticeTimer); this.modal()?.nativeElement.close(); }
   async refresh() {
+    if (!this.auth.user()) return;
     void this.loadForestZones();
     const version = ++this.version;
     this.loading.set(true); this.loadError.set('');
@@ -100,6 +122,7 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   }
   open(tab: Tab) { this.tab.set(tab); }
   async loadForestZones() {
+    if (!this.auth.user()) return;
     const version = ++this.zonesVersion;
     this.zonesLoading.set(true); this.zonesError.set('');
     try {
@@ -135,7 +158,26 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
     }
     const problem = incidentValidation(this.incidentForm);
     if (problem) { this.formError.set(problem); return; }
-    return this.mutate(() => id === null ? this.api.createIncident(this.incidentForm) : this.api.updateIncident(id, this.incidentForm), id === null ? 'Fire incident reported.' : `Incident #${id} updated.`);
+    if (id === null) return this.report();
+    return this.mutate(() => this.api.updateIncident(id, this.incidentForm), `Incident #${id} updated.`);
+  }
+  /** Creates the incident, then sends the photos taken in the form. With photos, the new incident opens so the checks can be seen. */
+  private async report() {
+    if (this.saving()) return;
+    this.saving.set(true); this.formError.set('');
+    let incident: FireIncident;
+    try { incident = await this.api.createIncident(this.incidentForm); }
+    catch (error) { if (!this.destroyed) this.formError.set(this.message(error)); this.saving.set(false); return; }
+    const photos = this.reportPhotos();
+    const result = photos ? await photos.uploadPending(incident.id) : { sent: 0, failed: 0 };
+    this.saving.set(false);
+    if (this.destroyed) return;
+    await this.refresh();
+    if (this.destroyed) return;
+    this.dialog.set(result.sent || result.failed ? { kind: 'details', id: incident.id } : null);
+    this.notify(result.failed
+      ? `Incident #${incident.id} reported, but ${result.failed} photo${result.failed === 1 ? '' : 's'} could not be sent. Take ${result.failed === 1 ? 'it' : 'them'} again in Field photos.`
+      : `Incident #${incident.id} reported${result.sent ? ` with ${result.sent} photo${result.sent === 1 ? '' : 's'}` : ''}.`);
   }
   saveAssessment(id: number | null) {
     const problem = assessmentValidation(this.assessmentForm);
@@ -150,7 +192,7 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       run: () => this.api.updateStatus(item.id, status), success: `Incident #${item.id} ${statusLabel(status).toLowerCase()}.` });
   }
   deleteIncident(item: FireIncident) {
-    this.openDialog({ kind: 'confirm', title: `Delete incident #${item.id}?`, message: 'This permanently removes the incident. Incidents with damage assessments cannot be deleted; remove their assessments first.', action: 'Delete incident', danger: true,
+    this.openDialog({ kind: 'confirm', title: `Delete incident #${item.id}?`, message: 'This permanently removes the incident and its field photos. Incidents with damage assessments cannot be deleted; remove their assessments first.', action: 'Delete incident', danger: true,
       run: () => this.api.deleteIncident(item.id), success: `Incident #${item.id} deleted.` });
   }
   deleteAssessment(item: DamageAssessment) {

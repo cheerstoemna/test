@@ -1,7 +1,10 @@
 package com.reverde.incident.service;
 
+import com.reverde.incident.security.Caller;
+
 import com.reverde.incident.dto.DamageAssessmentRequest;
 import com.reverde.incident.entity.DamageAssessment;
+import com.reverde.incident.entity.IncidentEventType;
 import com.reverde.incident.repository.DamageAssessmentRepository;
 import com.reverde.incident.repository.FireIncidentRepository;
 
@@ -18,11 +21,14 @@ public class DamageAssessmentService {
 
     private final DamageAssessmentRepository damageAssessmentRepository;
     private final FireIncidentRepository fireIncidentRepository;
+    private final IncidentHistory history;
 
     public DamageAssessmentService(
             DamageAssessmentRepository damageAssessmentRepository,
-            FireIncidentRepository fireIncidentRepository) {
+            FireIncidentRepository fireIncidentRepository,
+            IncidentHistory history) {
 
+        this.history = history;
         this.damageAssessmentRepository = damageAssessmentRepository;
         this.fireIncidentRepository = fireIncidentRepository;
     }
@@ -40,13 +46,27 @@ public class DamageAssessmentService {
                 request.notes()
         );
 
-        return damageAssessmentRepository.save(assessment);
+        DamageAssessment saved = damageAssessmentRepository.save(assessment);
+        history.record(saved.getIncidentId(), IncidentEventType.ASSESSMENT_ADDED, describe(saved));
+        return saved;
+    }
+
+    private static String describe(DamageAssessment a) {
+        return "Assessment #" + a.getId() + ": " + a.getBurnedAreaHa() + " ha burned, severity " + a.getSeverity();
     }
 
     // READ ALL
     @Transactional(readOnly = true)
     public List<DamageAssessment> getAllAssessments() {
 
+        Caller caller = Caller.current();
+        if (caller.isReporter()) { // only the assessments of their own reports
+            java.util.Set<Long> own = fireIncidentRepository.findAll().stream()
+                    .filter(incident -> caller.userId().equals(incident.getReportedBy()))
+                    .map(com.reverde.incident.entity.FireIncident::getId)
+                    .collect(java.util.stream.Collectors.toSet());
+            return damageAssessmentRepository.findAll().stream().filter(a -> own.contains(a.getIncidentId())).toList();
+        }
         return damageAssessmentRepository.findAll();
     }
 
@@ -78,13 +98,20 @@ public class DamageAssessmentService {
         DamageAssessment assessment = getAssessmentById(id);
 
         validateIncident(request.incidentId());
+        Long previousIncident = assessment.getIncidentId();
 
         assessment.setIncidentId(request.incidentId());
         assessment.setBurnedAreaHa(request.burnedAreaHa());
         assessment.setSeverity(request.severity());
         assessment.setNotes(request.notes());
 
-        return damageAssessmentRepository.save(assessment);
+        DamageAssessment saved = damageAssessmentRepository.save(assessment);
+        history.record(saved.getIncidentId(), IncidentEventType.ASSESSMENT_EDITED, describe(saved));
+        if (!previousIncident.equals(saved.getIncidentId())) {
+            history.record(previousIncident, IncidentEventType.ASSESSMENT_DELETED,
+                    "Assessment #" + saved.getId() + " moved to incident #" + saved.getIncidentId());
+        }
+        return saved;
     }
 
     // DELETE
@@ -93,6 +120,7 @@ public class DamageAssessmentService {
         DamageAssessment assessment = getAssessmentById(id);
 
         damageAssessmentRepository.delete(assessment);
+        history.record(assessment.getIncidentId(), IncidentEventType.ASSESSMENT_DELETED, describe(assessment));
     }
 
     // VALIDATE INCIDENT

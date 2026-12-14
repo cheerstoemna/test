@@ -22,7 +22,9 @@ public class OpenApiConfig {
                                         + "and associated damage assessments. "
                                         + "Creation and forest-zone changes validate the zone via OpenFeign and Eureka. "
                                         + "Read-only /api/incidents contracts provide id, status and forestZoneId to Biodiversity and Recovery. "
-                                        + "Authentication is not implemented yet."
+                                        + "Through the API gateway every route except /hello needs a login token (POST /auth/login); "
+                                        + "the gateway passes the user as X-User-Id, X-User-Name and X-User-Role. REPORTER: own reports only; "
+                                        + "OFFICER and ADMIN: everything. Calls from other services (no user headers) work as before."
                         ));
     }
 }

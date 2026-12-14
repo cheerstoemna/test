@@ -36,6 +36,7 @@ $definitions = @(
     @{ Database = 'volunteer_db'; User = (Get-Setting 'VOLUNTEER_DB_USER' 'reverde'); Password = (Get-Setting 'VOLUNTEER_DB_PASSWORD' 'reverde') },
     @{ Database = 'fire_risk_db'; User = (Get-Setting 'DB_USERNAME' 'fire_risk'); Password = (Get-Setting 'DB_PASSWORD' 'fire_risk_dev') },
     @{ Database = 'recovery_db'; User = (Get-Setting 'RECOVERY_DB_USERNAME' 'recovery_app'); Password = (Get-Setting 'RECOVERY_DB_PASSWORD' 'recovery') },
+    @{ Database = 'auth_db'; User = (Get-Setting 'AUTH_DB_USER' 'auth_app'); Password = (Get-Setting 'AUTH_DB_PASSWORD' 'auth_dev') },
     @{ Database = 'incident_db'; User = (Get-Setting 'INCIDENT_DB_USER' 'incident_app'); Password = (Get-Setting 'INCIDENT_DB_PASSWORD' $incidentPassword) }
 )
 $sql = @()
@@ -84,4 +85,4 @@ $incidentUser = $definitions[-1].User
 $incidentPassword = $definitions[-1].Password
 $properties = "incident.db.url=jdbc:postgresql://127.0.0.1:5432/incident_db`nincident.db.username=$incidentUser`nincident.db.password=$incidentPassword`n"
 [IO.File]::WriteAllText($connection, $properties, [Text.UTF8Encoding]::new($false))
-Write-Output 'Project PostgreSQL: localhost:5432. All six databases are ready; existing rows and passwords were preserved.'
+Write-Output 'Project PostgreSQL: localhost:5432. All seven databases are ready; existing rows and passwords were preserved.'

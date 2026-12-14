@@ -1,0 +1,43 @@
+server:
+  port: ${SERVER_PORT:8087}
+  forward-headers-strategy: framework
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${AUTH_DB_USER:auth_app}
+    password: ${AUTH_DB_PASSWORD:auth_dev}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+reverde:
+  auth:
+    # Shared with api-gateway (same JWT_SECRET there): the gateway checks the tokens this service signs.
+    # Development value only. Set JWT_SECRET (at least 32 characters) everywhere else.
+    jwt-secret: ${JWT_SECRET:yl0ebv0lWQuNT_Fc2vwL3cSv1h5DE19LGs740PkGvwTkfztP3Uoqb4pHfltO0-hg}
+    token-hours: ${TOKEN_HOURS:8}
+    # First administrator, created at startup when no ADMIN exists yet. Development values only:
+    # set ADMIN_EMAIL / ADMIN_PASSWORD, and change the password after the first login.
+    admin-email: ${ADMIN_EMAIL:admin@reverde.tn}
+    admin-password: ${ADMIN_PASSWORD:admin}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    hostname: ${SERVICE_HOST:localhost}
+    prefer-ip-address: false
+    instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

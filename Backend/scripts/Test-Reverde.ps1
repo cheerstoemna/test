@@ -1,7 +1,7 @@
 param([int]$PortOffset=0)
 $ErrorActionPreference='Stop'
 $gateway="http://localhost:$((18080+$PortOffset))"
-$services=@(@('forests','forest-biodiversity-service'),@('fire-risk','fire-risk-service'),@('incidents','incident-service'),@('recovery','recovery-service'),@('volunteers','volunteer-service'),@('resources','resource-service'),@('analytics','analytics-service'))
+$services=@(@('forests','forest-biodiversity-service'),@('fire-risk','fire-risk-service'),@('incidents','incident-service'),@('recovery','recovery-service'),@('volunteers','volunteer-service'),@('resources','resource-service'),@('analytics','analytics-service'),@('auth','auth-service'))
 $results=foreach($service in $services){
  $passed=$false;$details='Not ready'
  for($attempt=0;$attempt -lt 60;$attempt++){

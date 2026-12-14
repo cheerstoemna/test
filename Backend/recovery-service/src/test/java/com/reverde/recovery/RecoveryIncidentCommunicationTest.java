@@ -94,7 +94,7 @@ class RecoveryIncidentCommunicationTest {
         assertThat(path.get()).isEqualTo("/api/incidents/31/damage-assessments");
         mvc.perform(get("/projects/" + projectId + "/incident-assessments"))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].burnedAreaHa").value(2.5));
-        assertThat(path.get()).isEqualTo("/fire-incidents/31/damage-assessments");
+        assertThat(path.get()).isEqualTo("/api/incidents/31/damage-assessments");
         upstreamBody.set("[]");
         mvc.perform(get("/projects/" + projectId + "/damage-assessments"))
             .andExpect(status().isOk()).andExpect(content().json("[]"));
