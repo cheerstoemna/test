@@ -83,6 +83,19 @@ edited (with what changed), verified, closed, photo added or analysed again, ass
 with the user who did it (from the login) and the time. It is written in the same transaction as the change, and
 deleted with the incident. Incidents reported before it existed start with their first later change.
 
+## Fire risk (from fire-risk-service, officers only)
+
+incident-service calls Fire Risk's `GET /risk-assessments/latest?forestZoneId=` through Eureka (OpenFeign,
+1 s connect / 2 s read timeout, answers cached 3 minutes per zone) and exposes it to OFFICER and ADMIN:
+
+- `GET /fire-incidents/{id}/fire-risk`: the zone's newest assessment judged against the fire date:
+  `AVAILABLE`, `STALE` (assessed more than 3 days before the fire), `NO_ASSESSMENT` (Fire Risk 404) or `UNAVAILABLE`.
+- `GET /fire-incidents/fire-risk?forestZoneIds=1,2`: current risk of several zones, for the list badges and the
+  "Highest fire risk first" sort.
+- When a fire is reported, the zone's risk at that moment is saved in the history (`FIRE_RISK_AT_REPORT`, hidden from reporters).
+
+Fire Risk is optional context: if it is down, these answer `UNAVAILABLE` and reporting, verifying and listing still work.
+
 ## MariaDB data transfer
 
 The old XAMPP database remains unchanged as a fallback. To transfer records once into an EMPTY

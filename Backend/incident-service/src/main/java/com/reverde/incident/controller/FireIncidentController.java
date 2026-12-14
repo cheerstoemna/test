@@ -10,6 +10,10 @@ import com.reverde.incident.service.FireIncidentService;
 import com.reverde.incident.service.DamageAssessmentService;
 import com.reverde.incident.service.IncidentHistory;
 import com.reverde.incident.entity.IncidentEvent;
+import com.reverde.incident.entity.IncidentEventType;
+import com.reverde.incident.dto.FireRiskContext;
+import com.reverde.incident.service.FireRiskLookup;
+import com.reverde.incident.security.Caller;
 import com.reverde.incident.security.IncidentAccess;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,17 +36,20 @@ public class FireIncidentController {
     private final DamageAssessmentService damageAssessmentService;
     private final IncidentAccess access;
     private final IncidentHistory history;
+    private final FireRiskLookup fireRisk;
 
     public FireIncidentController(
             FireIncidentService fireIncidentService,
             DamageAssessmentService damageAssessmentService,
             IncidentAccess access,
-            IncidentHistory history) {
+            IncidentHistory history,
+            FireRiskLookup fireRisk) {
 
         this.fireIncidentService = fireIncidentService;
         this.damageAssessmentService = damageAssessmentService;
         this.access = access;
         this.history = history;
+        this.fireRisk = fireRisk;
     }
 
     // CREATE
@@ -79,7 +86,33 @@ public class FireIncidentController {
     public List<IncidentEvent> getHistory(@PathVariable Long id) {
 
         access.requireView(fireIncidentService.getIncidentById(id));
-        return history.of(id);
+        List<IncidentEvent> events = history.of(id);
+        // The fire risk is a decision tool for officers.
+        return Caller.current().isReporter()
+                ? events.stream().filter(e -> e.getType() != IncidentEventType.FIRE_RISK_AT_REPORT).toList()
+                : events;
+    }
+
+    // FIRE RISK (from fire-risk-service)
+    @GetMapping("/{id}/fire-risk")
+    @Operation(summary = "Fire risk of the incident's forest zone", description = "OFFICER or ADMIN. Newest assessment from fire-risk-service (GET /risk-assessments/latest), judged against the fire date: AVAILABLE, STALE (assessed more than 3 days before the fire), NO_ASSESSMENT or UNAVAILABLE. Always 200: Fire Risk being down never blocks incident work.")
+    public FireRiskContext getFireRisk(@PathVariable Long id) {
+
+        access.requireReviewer("see the fire risk");
+        FireIncident incident = fireIncidentService.getIncidentById(id);
+        return fireRisk.forZone(incident.getForestZoneId(), incident.getFireDate());
+    }
+
+    @GetMapping("/fire-risk")
+    @Operation(summary = "Current fire risk of several forest zones", description = "OFFICER or ADMIN. For the incident list: one entry per zone (at most 100), judged against today. Cached a few minutes per zone.")
+    public List<FireRiskContext> getZoneRisks(@RequestParam List<Long> forestZoneIds) {
+
+        access.requireReviewer("see the fire risk");
+        List<Long> zones = forestZoneIds.stream().filter(z -> z != null && z > 0).distinct().toList();
+        if (zones.size() > 100) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "At most 100 forest zones at a time.");
+        }
+        return zones.stream().map(zone -> fireRisk.forZone(zone, null)).toList();
     }
 
     // UPDATE

@@ -33,6 +33,7 @@ public class FireIncidentService {
     private final IncidentPhotoRepository photoRepository;
     private final PhotoStorage photoStorage;
     private final IncidentHistory history;
+    private final FireRiskLookup fireRisk;
 
     public FireIncidentService(
             FireIncidentRepository fireIncidentRepository,
@@ -40,7 +41,8 @@ public class FireIncidentService {
             ForestZoneLookup forestZones,
             IncidentPhotoRepository photoRepository,
             PhotoStorage photoStorage,
-            IncidentHistory history) {
+            IncidentHistory history,
+            FireRiskLookup fireRisk) {
 
         this.fireIncidentRepository = fireIncidentRepository;
         this.damageAssessmentRepository = damageAssessmentRepository;
@@ -48,6 +50,7 @@ public class FireIncidentService {
         this.photoRepository = photoRepository;
         this.photoStorage = photoStorage;
         this.history = history;
+        this.fireRisk = fireRisk;
     }
 
     // CREATE
@@ -73,6 +76,12 @@ public class FireIncidentService {
         FireIncident saved = fireIncidentRepository.save(incident);
         history.record(saved.getId(), IncidentEventType.REPORTED, "Forest zone " + saved.getForestZoneId()
                 + ", fire on " + saved.getFireDate() + ", at " + saved.getLatitude() + ", " + saved.getLongitude());
+        // What Fire Risk said about the zone when the fire was reported (kept even if the risk changes later).
+        com.reverde.incident.dto.FireRiskContext risk = fireRisk.forZone(saved.getForestZoneId(), saved.getFireDate());
+        history.record(saved.getId(), IncidentEventType.FIRE_RISK_AT_REPORT, risk.hasRisk()
+                ? risk.riskLevel() + " (" + risk.riskScore() + "/100), assessed " + risk.assessedAt()
+                        + (risk.status() == com.reverde.incident.dto.FireRiskContext.Status.STALE ? " (old assessment)" : "")
+                : risk.message());
         return saved;
     }
 

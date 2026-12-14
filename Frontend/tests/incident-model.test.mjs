@@ -67,3 +67,16 @@ test('webcam refusals get a message the user can act on', async () => {
   assert.match(webcamProblem('NoMediaDevices'), /localhost or https/);
   assert.notEqual(webcamProblem('Weird'), '');
 });
+
+test('officers can sort incidents by the fire risk of their zone; unknown risk goes last, newest first', async () => {
+  const { filterIncidents: filter, riskLabel } = await import('../shared/incident-model.ts');
+  const incident = (id, forestZoneId, fireDate) => ({ id, forestZoneId, fireDate, latitude: 36.8, longitude: 8.7, status: 'REPORTED' });
+  const risk = (forestZoneId, riskLevel) => ({ forestZoneId, status: 'AVAILABLE', riskLevel, riskScore: 50, assessedAt: '2026-11-01T00:00:00Z', assessmentId: 1, message: null });
+  const items = [incident(1, 1, '2026-11-01'), incident(2, 2, '2026-11-02'), incident(3, 3, '2026-11-03'), incident(4, 2, '2026-11-04')];
+  const risks = { 1: risk(1, 'LOW'), 2: risk(2, 'VERY_HIGH') };
+  const all = { query: '', status: '', from: '', to: '' };
+  assert.deepEqual(filter(items, { ...all, sort: 'risk' }, risks).map(i => i.id), [4, 2, 1, 3]);
+  assert.deepEqual(filter(items, { ...all, sort: 'risk' }).map(i => i.id), [4, 3, 2, 1]);
+  assert.equal(riskLabel('VERY_HIGH'), 'Very high');
+  assert.equal(riskLabel('MODERATE'), 'Moderate');
+});

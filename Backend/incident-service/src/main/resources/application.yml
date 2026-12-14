@@ -18,6 +18,10 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
             loggerLevel: basic
+          # Fire risk is optional context: answer quickly or not at all.
+          fireRiskClient:
+            connectTimeout: 1000
+            readTimeout: 2000
     loadbalancer:
       cache:
         enabled: false
