@@ -71,6 +71,7 @@ export class AuthSession {
     try { return await firstValueFrom(request.pipe(timeout(15000))); }
     catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 503) throw new Error('The login service is unavailable. Start auth-service and check its Eureka registration.');
+      if (error instanceof HttpErrorResponse && error.status === 404) throw new Error('The login service was not found. Restart the API gateway (it needs the /auth route) and check the gateway address.');
       throw new Error(error instanceof HttpErrorResponse ? incidentProblem(error.status, error.error) : 'The request timed out. Please try again.');
     }
   }

@@ -12,7 +12,19 @@ export interface DamageAssessment {
 }
 export interface IncidentDraft { forestZoneId: number | null; fireDate: string; latitude: number | null; longitude: number | null; }
 export interface AssessmentDraft { incidentId: number | null; burnedAreaHa: number | null; severity: string; notes: string; }
-export interface IncidentFilter { query: string; status: IncidentStatus | ''; from: string; to: string; sort: 'newest' | 'oldest'; }
+export interface IncidentFilter { query: string; status: IncidentStatus | ''; from: string; to: string; sort: 'newest' | 'oldest' | 'risk'; }
+export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'VERY_HIGH';
+/** Fire risk of a forest zone, from fire-risk-service through incident-service (officers only). */
+export interface FireRiskContext {
+  forestZoneId: number; status: 'AVAILABLE' | 'STALE' | 'NO_ASSESSMENT' | 'UNAVAILABLE';
+  riskLevel: RiskLevel | null; riskScore: number | null; assessedAt: string | null; assessmentId: number | null; message: string | null;
+}
+const RISK_RANK: Record<RiskLevel, number> = { LOW: 1, MODERATE: 2, HIGH: 3, VERY_HIGH: 4 };
+export function riskLabel(level: string | null | undefined): string {
+  return level === 'VERY_HIGH' ? 'Very high' : level ? level.charAt(0) + level.slice(1).toLowerCase() : '';
+}
+/** Higher for more dangerous zones; 0 when Fire Risk has no usable assessment. */
+export function riskRank(risk: FireRiskContext | undefined): number { return risk?.riskLevel ? RISK_RANK[risk.riskLevel] ?? 0 : 0; }
 export const INCIDENT_STATUSES: IncidentStatus[] = ['REPORTED', 'VERIFIED', 'CLOSED'];
 export function localToday(): string {
   const date = new Date();
@@ -22,12 +34,13 @@ export function newIncident(): IncidentDraft { return { forestZoneId: null, fire
 export function newAssessment(incidentId: number | null = null): AssessmentDraft { return { incidentId, burnedAreaHa: null, severity: 'LOW', notes: '' }; }
 export function nextStatus(status: IncidentStatus): IncidentStatus | null { return status === 'REPORTED' ? 'VERIFIED' : status === 'VERIFIED' ? 'CLOSED' : null; }
 export function statusLabel(status: IncidentStatus): string { return status.charAt(0) + status.slice(1).toLowerCase(); }
-export function filterIncidents(items: FireIncident[], filter: IncidentFilter): FireIncident[] {
+export function filterIncidents(items: FireIncident[], filter: IncidentFilter, risks: Record<number, FireRiskContext> = {}): FireIncident[] {
   const query = filter.query.trim().toLowerCase().replace(/^#/, '');
   return items.filter(item => (!query || `${item.id} ${item.forestZoneId}`.includes(query)) &&
     (!filter.status || item.status === filter.status) && (!filter.from || item.fireDate >= filter.from) &&
     (!filter.to || item.fireDate <= filter.to))
-    .sort((a, b) => (filter.sort === 'newest' ? -1 : 1) * (a.fireDate.localeCompare(b.fireDate) || a.id - b.id));
+    .sort((a, b) => (filter.sort === 'risk' ? riskRank(risks[b.forestZoneId]) - riskRank(risks[a.forestZoneId]) : 0)
+      || (filter.sort === 'oldest' ? 1 : -1) * (a.fireDate.localeCompare(b.fireDate) || a.id - b.id));
 }
 /** ReVerde only covers Tunisian forests: incidents must be inside Tunisia's bounding box (same rule as incident-service). */
 export const TUNISIA = { minLatitude: 30.2, maxLatitude: 37.6, minLongitude: 7.5, maxLongitude: 11.6 } as const;
@@ -61,7 +74,7 @@ export function incidentProblem(status: number, value: unknown): string {
 
 // ---------------------------------------------------------------- photos checked by analytics-service
 
-export type IncidentEventType = 'REPORTED' | 'EDITED' | 'VERIFIED' | 'CLOSED' | 'PHOTO_ADDED' | 'PHOTO_REANALYZED'
+export type IncidentEventType = 'REPORTED' | 'FIRE_RISK_AT_REPORT' | 'EDITED' | 'VERIFIED' | 'CLOSED' | 'PHOTO_ADDED' | 'PHOTO_REANALYZED'
   | 'ASSESSMENT_ADDED' | 'ASSESSMENT_EDITED' | 'ASSESSMENT_DELETED';
 /** One line of an incident's history (GET /fire-incidents/{id}/history). actorRole SERVICE = another microservice. */
 export interface IncidentEvent {
@@ -69,7 +82,7 @@ export interface IncidentEvent {
   actorId: number | null; actorName: string | null; actorRole: string; details: string | null;
 }
 export const EVENT_LABELS: Record<IncidentEventType, string> = {
-  REPORTED: 'Fire reported', EDITED: 'Report edited', VERIFIED: 'Verified by an officer', CLOSED: 'Incident closed',
+  REPORTED: 'Fire reported', FIRE_RISK_AT_REPORT: 'Fire risk when reported', EDITED: 'Report edited', VERIFIED: 'Verified by an officer', CLOSED: 'Incident closed',
   PHOTO_ADDED: 'Photo added', PHOTO_REANALYZED: 'Photo analysed again',
   ASSESSMENT_ADDED: 'Damage assessment added', ASSESSMENT_EDITED: 'Damage assessment edited', ASSESSMENT_DELETED: 'Damage assessment removed',
 };

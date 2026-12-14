@@ -80,7 +80,7 @@ class IncidentHistoryTest {
         mvc.perform(as(get("/fire-incidents/" + id + "/history"), 99, "Someone", "REPORTER"))
                 .andExpect(status().isForbidden());
         mvc.perform(as(get("/fire-incidents/" + id + "/history"), 20, "Officer Amine", "OFFICER"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].type", contains("REPORTED", "FIRE_RISK_AT_REPORT")));
     }
 
     @Test void deletingAnIncidentDeletesItsHistory() throws Exception {

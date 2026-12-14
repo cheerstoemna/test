@@ -5,11 +5,12 @@ import { GatewayApi } from '../../../shared/api';
 import { IncidentApi } from '../../../shared/incident-api';
 import { IncidentPhotos } from '../../../shared/incident-photos';
 import { IncidentHistory } from '../../../shared/incident-history';
+import { FireRiskCard } from '../../../shared/fire-risk-card';
 import { AuthSession, ROLE_LABELS } from '../../../shared/auth-session';
 import { LoginPanel } from '../../../shared/login-panel';
 import {
   AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentForestZone, IncidentStatus,
-  assessmentValidation, filterIncidents, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
+  assessmentValidation, filterIncidents, FireRiskContext, riskLabel, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
 } from '../../../shared/incident-model';
 
 type Tab = 'dashboard' | 'incidents' | 'assessments';
@@ -17,7 +18,7 @@ type Dialog = { kind: 'incident'; id: number | null } | { kind: 'assessment'; id
   { kind: 'details'; id: number } | { kind: 'confirm'; title: string; message: string; action: string; danger: boolean; run: () => Promise<unknown>; success: string };
 
 @Component({
-  selector: 'app-field-incidents', standalone: true, imports: [CommonModule, FormsModule, IncidentPhotos, IncidentHistory, LoginPanel],
+  selector: 'app-field-incidents', standalone: true, imports: [CommonModule, FormsModule, IncidentPhotos, IncidentHistory, FireRiskCard, LoginPanel],
   templateUrl: './field-incidents.html', styleUrl: './field-incidents.css'
 })
 export class FieldIncidents implements OnInit, OnDestroy {
@@ -48,7 +49,10 @@ export class FieldIncidents implements OnInit, OnDestroy {
   readonly page = signal(0);
   readonly assessmentPage = signal(0);
   readonly pageSize = 8;
-  readonly filtered = computed(() => filterIncidents(this.incidents(), this.filters()));
+  /** Current fire risk per forest zone (officers only), for the list badges and the risk sort. */
+  readonly zoneRisks = signal<Record<number, FireRiskContext>>({});
+  readonly riskLabel = riskLabel;
+  readonly filtered = computed(() => filterIncidents(this.incidents(), this.filters(), this.zoneRisks()));
   readonly pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / this.pageSize)));
   readonly rows = computed(() => this.filtered().slice(this.page() * this.pageSize, (this.page() + 1) * this.pageSize));
   readonly recent = computed(() => filterIncidents(this.incidents(), { query: '', status: '', from: '', to: '', sort: 'newest' }).slice(0, 5));
@@ -88,7 +92,7 @@ export class FieldIncidents implements OnInit, OnDestroy {
     effect(() => {
       const user = this.auth.user()?.id ?? null;
       if (this.lastUser !== undefined && user !== this.lastUser) {
-        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.loaded.set(false); this.dialog.set(null); this.accountsOpen.set(false); if (user !== null) this.refresh(); });
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.zoneRisks.set({}); this.loaded.set(false); this.dialog.set(null); this.accountsOpen.set(false); if (user !== null) this.refresh(); });
       }
       this.lastUser = user;
     });
@@ -114,10 +118,20 @@ export class FieldIncidents implements OnInit, OnDestroy {
       const [incidents, assessments] = await Promise.all([this.api.incidents(), this.api.assessments()]);
       if (version !== this.version || this.destroyed) return;
       this.incidents.set(incidents); this.assessments.set(assessments); this.loaded.set(true);
+      void this.loadZoneRisks(incidents, version);
       this.page.update(page => Math.min(page, this.pageCount() - 1));
       this.assessmentPage.update(page => Math.min(page, this.assessmentPageCount() - 1));
     } catch (error) { if (version === this.version) this.loadError.set(this.message(error)); }
     finally { if (version === this.version) this.loading.set(false); }
+  }
+  /** Optional: if Fire Risk is down the list simply shows no risk badges. */
+  private async loadZoneRisks(incidents: FireIncident[], version: number) {
+    const zones = [...new Set(incidents.filter(i => i.status !== 'CLOSED').map(i => i.forestZoneId))].slice(0, 100);
+    if (!this.auth.canReview() || !zones.length) { this.zoneRisks.set({}); return; }
+    try {
+      const risks = await this.api.zoneRisks(zones);
+      if (version === this.version && !this.destroyed) this.zoneRisks.set(Object.fromEntries(risks.map(r => [r.forestZoneId, r])));
+    } catch { if (version === this.version) this.zoneRisks.set({}); }
   }
   open(tab: Tab) { this.tab.set(tab); }
   async loadForestZones() {

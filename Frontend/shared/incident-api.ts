@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, firstValueFrom, timeout } from 'rxjs';
 import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
-import { AssessmentDraft, DamageAssessment, FireIncident, IncidentDraft, IncidentForestZone, IncidentPhoto, IncidentStatus, PhotoCapture, SameFire, incidentProblem, IncidentEvent } from './incident-model';
+import { AssessmentDraft, DamageAssessment, FireIncident, IncidentDraft, IncidentForestZone, IncidentPhoto, IncidentStatus, PhotoCapture, SameFire, incidentProblem, IncidentEvent, FireRiskContext } from './incident-model';
 
 @Injectable({ providedIn: 'root' })
 export class IncidentApi {
@@ -25,6 +25,8 @@ export class IncidentApi {
   createAssessment(body: AssessmentDraft) { return this.call(this.http.post<DamageAssessment>(this.url('/damage-assessments'), { ...body, severity: body.severity.trim(), notes: body.notes.trim() || null })); }
   updateAssessment(id: number, body: AssessmentDraft) { return this.call(this.http.put<DamageAssessment>(this.url(`/damage-assessments/${id}`), { ...body, severity: body.severity.trim(), notes: body.notes.trim() || null })); }
   deleteAssessment(id: number) { return this.call(this.http.delete<void>(this.url(`/damage-assessments/${id}`))); }
+  fireRisk(id: number) { return this.call(this.http.get<FireRiskContext>(this.url(`/fire-incidents/${id}/fire-risk`)), 8000); }
+  zoneRisks(zoneIds: number[]) { return this.call(this.http.get<FireRiskContext[]>(this.url('/fire-incidents/fire-risk'), { params: { forestZoneIds: zoneIds.join(',') } }), 20000); }
   history(id: number) { return this.call(this.http.get<IncidentEvent[]>(this.url(`/fire-incidents/${id}/history`))); }
   photos(id: number) { return this.call(this.http.get<IncidentPhoto[]>(this.url(`/fire-incidents/${id}/photos`))); }
   /** Saved first, then analysed by analytics-service, which can take a few seconds: allow 40s. */
